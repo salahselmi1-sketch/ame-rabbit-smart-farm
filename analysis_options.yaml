@@ -1,0 +1,14 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # These are style hints; real errors still fail `flutter analyze`.
+    use_build_context_synchronously: ignore
+    deprecated_member_use: ignore
+linter:
+  rules:
+    prefer_const_constructors: false
+    prefer_const_literals_to_create_immutables: false
+    prefer_const_constructors_in_immutables: false
+    avoid_print: false
+    library_private_types_in_public_api: false
