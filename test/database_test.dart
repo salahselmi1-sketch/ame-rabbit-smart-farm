@@ -12,6 +12,7 @@ import 'package:ame_rabbit_smart_farm/data/seed_rules.dart';
 import 'package:ame_rabbit_smart_farm/services/backup.dart';
 import 'package:ame_rabbit_smart_farm/services/facts.dart';
 import 'package:ame_rabbit_smart_farm/services/incidents.dart';
+import 'package:ame_rabbit_smart_farm/services/sensor_ingest.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -121,5 +122,16 @@ void main() {
     expect(d.total, greaterThanOrEqualTo(1));
     final facts = await FactsService.collect(farmId);
     expect(facts['temp_c'], 33.0);
+  });
+
+  test('external sensor payloads are stored with source and throttled', () async {
+    final ing = SensorIngest('ble');
+    final n1 = await ing.ingest('{"location":"hall-2","temp_c":21.5,"humidity_pct":64}', farmId);
+    final n2 = await ing.ingest('{"location":"hall-2","temp_c":21.7}', farmId); // within throttle window
+    expect(n1, 2);
+    expect(n2, 0);
+    final rows = await Repo.i.query('env_readings', where: "source = 'ble' AND location = 'hall-2'");
+    expect(rows.length, 2);
+    expect(await ing.ingest('garbage', farmId), 0);
   });
 }

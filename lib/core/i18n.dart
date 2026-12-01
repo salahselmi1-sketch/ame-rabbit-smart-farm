@@ -72,6 +72,7 @@ class Labels {
 /// Application modules (owner can enable / disable each one).
 class Modules {
   static const all = <String, List<String>>{
+    'tasks': ['مهام اليوم', "Today's tasks"],
     'herd': ['إدارة القطيع', 'Herd management'],
     'breeds': ['السلالات', 'Breeds'],
     'breeding': ['التزاوج والتكاثر', 'Mating & reproduction'],

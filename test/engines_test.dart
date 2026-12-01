@@ -19,6 +19,9 @@ import 'package:ame_rabbit_smart_farm/engines/inference.dart';
 import 'package:ame_rabbit_smart_farm/engines/pedigree.dart';
 import 'package:ame_rabbit_smart_farm/engines/simplex.dart';
 import 'package:ame_rabbit_smart_farm/engines/stats.dart';
+import 'package:ame_rabbit_smart_farm/engines/tasks.dart';
+import 'package:ame_rabbit_smart_farm/services/sensor_ingest.dart';
+import 'package:ame_rabbit_smart_farm/services/update_check.dart';
 
 void main() {
   group('Simplex (LP)', () {
@@ -405,6 +408,44 @@ void main() {
       expect(Security.hashPin('123457', s, iterations: 100), isNot(h));
       expect(Security.hashPin('123456', Security.newSalt(), iterations: 100), isNot(h));
       expect(Security.verifyPin('123456', 'x', Security.hashPin('123456', 'x')), isTrue);
+    });
+  });
+
+  group('v1.1: tasks, sensor payloads, versions', () {
+    test('tasks are bucketed and recurrences do not pile up', () {
+      final now = DateTime(2026, 12, 1, 15);
+      final g = groupTasks([
+        {'id': 1, 'due': '2026-11-29'},
+        {'id': 2, 'due': '2026-12-01'},
+        {'id': 3, 'due': '2026-12-05'},
+        {'id': 4, 'due': '2026-12-20'},
+        {'id': 5, 'due': 'bad'},
+      ], now);
+      expect(g[TaskBucket.overdue]!.map((r) => r['id']), [1]);
+      expect(g[TaskBucket.today]!.map((r) => r['id']), [2]);
+      expect(g[TaskBucket.upcoming]!.map((r) => r['id']), [3]);
+      expect(g[TaskBucket.later]!.map((r) => r['id']), [4]);
+      expect(nextOccurrence(DateTime(2026, 12, 1), DateTime(2026, 12, 1), 7), DateTime(2026, 12, 8));
+      expect(nextOccurrence(DateTime(2026, 11, 1), DateTime(2026, 12, 1), 7), DateTime(2026, 12, 8));
+      expect(repeatDays({'ref_table': 'repeat_days', 'ref_id': 7}), 7);
+      expect(repeatDays({'ref_table': 'matings', 'ref_id': 7}), isNull);
+    });
+    test('sensor payload parsing rejects implausible values', () {
+      final rejected = <String>[];
+      final p = parseSensorPayload(
+          '{"location":"hall-1","temp_c":24.5,"humidity_pct":140,"fan_ok":true,"nh3_ppm":"x","other":5}',
+          rejected: rejected)!;
+      expect(p.location, 'hall-1');
+      expect(p.values, {'temp_c': 24.5, 'fan_ok': 1.0});
+      expect(rejected, ['humidity_pct=140.0']);
+      expect(parseSensorPayload('[1,2]'), isNull);
+      expect(parseSensorPayload('not json'), isNull);
+    });
+    test('version comparison', () {
+      expect(compareVersions('v1.2.0', '1.1.9'), greaterThan(0));
+      expect(compareVersions('1.1', '1.1.0'), 0);
+      expect(compareVersions('1.0.9', '1.1.0'), lessThan(0));
+      expect(compareVersions('v1.10.0', 'v1.9.3'), greaterThan(0));
     });
   });
 }

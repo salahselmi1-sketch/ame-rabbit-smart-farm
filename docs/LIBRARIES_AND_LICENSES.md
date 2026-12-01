@@ -26,6 +26,8 @@
 | share_plus | ^10.0.2 | المشاركة | BSD-3-Clause |
 | file_picker | ^8.1.2 | استعادة النسخ | MIT |
 | url_launcher | ^6.3.0 | الاتصال والمراسلة | BSD-3-Clause |
+| workmanager | ^0.5.2 | المراقبة في الخلفية | MIT |
+| flutter_blue_plus | >=1.32.12 <1.35.0 | حساسات Bluetooth LE | BSD-3-Clause (مقيد عمداً قبل 1.35 التي غيّرت ترخيصها) |
 | flutter_lints, flutter_test, sqflite_common_ffi (تطوير) | | الاختبارات | BSD |
 
 ## الخط

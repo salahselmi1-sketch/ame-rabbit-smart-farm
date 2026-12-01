@@ -102,8 +102,8 @@ jobs:
         if: always()
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/AME-Rabbit-Smart-Farm-v1.0.0.apk 2>/dev/null || true
-          cp build/app/outputs/bundle/release/app-release.aab dist/AME-Rabbit-Smart-Farm-v1.0.0.aab 2>/dev/null || true
+          cp build/app/outputs/flutter-apk/app-release.apk dist/AME-Rabbit-Smart-Farm-v1.1.0.apk 2>/dev/null || true
+          cp build/app/outputs/bundle/release/app-release.aab dist/AME-Rabbit-Smart-Farm-v1.1.0.aab 2>/dev/null || true
           cp analyze-report.txt dart-test-report.txt python-test-report.txt dist/ 2>/dev/null || true
           {
             echo "analyze:      ${{ steps.analyze.outcome }}"

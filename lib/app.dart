@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
+import 'core/app_info.dart';
 import 'core/app_state.dart';
 import 'core/i18n.dart';
 import 'core/repo.dart';
 import 'core/theme.dart';
 import 'services/incidents.dart';
+import 'ui/tasks/tasks_screen.dart';
 import 'ui/assistant/assistant_screen.dart';
 import 'ui/audio/audio_screen.dart';
 import 'ui/breeding/breeding_screen.dart';
@@ -331,6 +333,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   List<(String, IconData, Widget Function())> _modules() => [
+        ('tasks', Icons.checklist, () => const TasksScreen()),
         ('herd', Icons.pets, () => const HerdScreen()),
         ('breeds', Icons.category, () => EntityListScreen(spec: Specs.breeds)),
         ('breeding', Icons.favorite, () => const BreedingScreen()),
@@ -379,7 +382,7 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
               const Text('AME Rabbit Smart Farm', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
               Text('${st.userName} — ${Labels.of(Labels.roles, st.role, ar)}', style: const TextStyle(color: Colors.white70)),
-              const Text('v1.0.0', style: TextStyle(color: Colors.white54, fontSize: 11)),
+              const Text('v${AppInfo.version}', style: TextStyle(color: Colors.white54, fontSize: 11)),
             ]),
           ),
           for (final m in mods)

@@ -38,6 +38,16 @@ PERMS = [
     'android.permission.VIBRATE',
     'android.permission.WAKE_LOCK',
 ]
+# Bluetooth LE sensors (Android 12+ runtime permissions; legacy ones capped at API 30)
+PERM_LINES = [
+    ('BLUETOOTH_SCAN', '<uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation"/>'),
+    ('BLUETOOTH_CONNECT', '<uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>'),
+    ('"android.permission.BLUETOOTH"', '<uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>'),
+    ('BLUETOOTH_ADMIN', '<uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30"/>'),
+    ('ACCESS_FINE_LOCATION', '<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>'),
+    ('android.hardware.bluetooth_le', '<uses-feature android:name="android.hardware.bluetooth_le" android:required="false"/>'),
+    ('android.hardware.camera"', '<uses-feature android:name="android.hardware.camera" android:required="false"/>'),
+]
 RECEIVERS = '''
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
@@ -72,6 +82,9 @@ def patch_manifest():
     for perm in PERMS:
         if perm not in s:
             s = s.replace('<application', f'<uses-permission android:name="{perm}"/>\n    <application', 1)
+    for marker, line in PERM_LINES:
+        if marker not in s:
+            s = s.replace('<application', line + '\n    <application', 1)
     s = re.sub(r'android:label="[^"]*"', f'android:label="{LABEL}"', s, count=1)
     if 'android:allowBackup' not in s:
         s = s.replace('<application', '<application\n        android:allowBackup="false"\n        android:fullBackupContent="false"', 1)

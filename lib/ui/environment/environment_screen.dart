@@ -7,6 +7,7 @@ import '../../core/repo.dart';
 import '../../core/security.dart';
 import '../../core/theme.dart';
 import '../../services/incidents.dart';
+import '../../services/ble_sensor_service.dart';
 import '../../services/mqtt_service.dart';
 import '../herd/herd_screen.dart';
 import '../specs.dart';
@@ -53,11 +54,13 @@ class _EnvironmentScreenState extends State<EnvironmentScreen> {
     super.initState();
     _load();
     MqttService.i.addListener(_onMqtt);
+    BleSensorService.i.addListener(_onMqtt);
   }
 
   @override
   void dispose() {
     MqttService.i.removeListener(_onMqtt);
+    BleSensorService.i.removeListener(_onMqtt);
     super.dispose();
   }
 
@@ -161,6 +164,20 @@ class _EnvironmentScreenState extends State<EnvironmentScreen> {
     await AlertScanner.scan(st.farmId, ar: ar);
     _load();
   }
+
+  String _bleStatus(BuildContext context, String s) => switch (s) {
+        'idle' => context.tr('غير متصل', 'Idle'),
+        'scanning' => context.tr('جارٍ البحث…', 'Scanning…'),
+        'found' => context.tr('اختر حساساً', 'Choose a sensor'),
+        'not_found' => context.tr('لم يُعثر على حساس AME قريب', 'No AME sensor nearby'),
+        'connecting' => context.tr('جارٍ الاتصال…', 'Connecting…'),
+        'connected' => context.tr('متصل', 'Connected'),
+        'disconnected' => context.tr('انقطع الاتصال', 'Disconnected'),
+        'bluetooth_off' => context.tr('Bluetooth مطفأ', 'Bluetooth is off'),
+        'unsupported' => context.tr('الجهاز لا يدعم Bluetooth LE', 'Bluetooth LE not supported'),
+        'service_missing' => context.tr('الجهاز ليس حساس AME', 'Not an AME sensor'),
+        _ => s,
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -302,10 +319,39 @@ class _EnvironmentScreenState extends State<EnvironmentScreen> {
                     'صيغة الرسالة المتوقعة (JSON): {"location":"hall-1","temp_c":24.3,"humidity_pct":61,"nh3_ppm":4,"co2_ppm":850}. يوجد برنامج ESP32 جاهز في مجلد firmware. الاتصال يعمل أثناء فتح التطبيق.',
                     'Expected payload (JSON): {"location":"hall-1","temp_c":24.3,"humidity_pct":61,"nh3_ppm":4,"co2_ppm":850}. ESP32 firmware is provided in /firmware. Connection runs while the app is open.'),
                 color: AppColors.grey),
+            const Divider(height: 28),
+            Text('Bluetooth LE (ESP32)', style: Theme.of(context).textTheme.titleMedium),
+            Text('${context.tr('الحالة', 'Status')}: ${_bleStatus(context, BleSensorService.i.status)}'),
+            if (BleSensorService.i.lastTs != null)
+              Text('${context.tr('آخر قراءة', 'Last reading')}: ${BleSensorService.i.lastTs} — ${BleSensorService.i.lastPayload}',
+                  style: const TextStyle(fontSize: 11)),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.bluetooth_searching),
+                  onPressed: BleSensorService.i.status == 'scanning' ? null : () => BleSensorService.i.scan(),
+                  label: Text(context.tr('بحث عن الحساسات', 'Scan for sensors')),
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(onPressed: BleSensorService.i.disconnect, child: Text(context.tr('قطع', 'Disconnect'))),
+            ]),
+            for (final r in BleSensorService.i.found)
+              ListTile(
+                leading: const Icon(Icons.sensors),
+                title: Text(r.device.platformName.isNotEmpty ? r.device.platformName : r.device.remoteId.str),
+                subtitle: Text('${r.device.remoteId.str} • RSSI ${r.rssi} dBm'),
+                trailing: TextButton(
+                  onPressed: () => BleSensorService.i.connect(r.device, st.farmId),
+                  child: Text(context.tr('اتصال', 'Connect')),
+                ),
+              ),
             InfoBanner(
-                context.tr('Bluetooth LE: غير مفعّل في الإصدار 1.0.0 — مخطط له. استخدم ESP32 عبر Wi-Fi/MQTT.',
-                    'Bluetooth LE: not implemented in v1.0.0 — planned. Use ESP32 over Wi-Fi/MQTT.'),
-                color: AppColors.warning),
+                context.tr(
+                    'يعمل مع برنامج firmware/esp32_ble_sensor (نفس صيغة JSON). القراءات خارج المدى الفيزيائي المعقول تُرفض وتُسجل كخلل حساس. الاتصال يعمل أثناء فتح التطبيق، ومدى Bluetooth نحو 10 أمتار.',
+                    'Works with firmware/esp32_ble_sensor (same JSON format). Physically implausible readings are rejected and logged as sensor faults. The link runs while the app is open; Bluetooth range is about 10 m.'),
+                color: AppColors.grey),
           ]),
         ]),
       ),

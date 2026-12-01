@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/app_info.dart';
 import '../../core/app_state.dart';
 import '../../core/i18n.dart';
 import '../../core/repo.dart';
@@ -13,8 +14,10 @@ import '../../core/security.dart';
 import '../../core/theme.dart';
 import '../../engines/breeding_calendar.dart';
 import '../../engines/inference.dart';
+import '../../services/background.dart';
 import '../../services/ai_provider.dart';
 import '../../services/backup.dart';
+import '../../services/update_check.dart';
 import '../specs.dart';
 import '../widgets/common.dart';
 import '../widgets/entity.dart';
@@ -54,11 +57,12 @@ class OwnerPanel extends StatelessWidget {
         tile(Icons.bug_report, 'سجل الأخطاء', 'Error log', const LogScreen(table: 'error_log')),
         tile(Icons.history, 'سجل التعديلات والحذف', 'Audit log (edits & deletes)', const LogScreen(table: 'audit_log')),
         SectionTitle(context.tr('أخرى', 'Other')),
+        tile(Icons.system_update, 'التحقق من التحديثات', 'Check for updates', const UpdateScreen()),
         ListTile(
           leading: const Icon(Icons.card_membership),
           title: Text(context.tr('الاشتراكات والتراخيص', 'Subscriptions & licences')),
-          subtitle: Text(context.tr('الإصدار 1.0.0 تطبيق محلي مملوك للمالك دون اشتراكات. تراخيص المكتبات المستخدمة:', 'v1.0.0 is a locally owned app without subscriptions. Open-source licences:')),
-          onTap: () => showLicensePage(context: context, applicationName: 'AME Rabbit Smart Farm', applicationVersion: '1.0.0'),
+          subtitle: Text(context.tr('الإصدار ${AppInfo.version} تطبيق محلي مملوك للمالك دون اشتراكات. تراخيص المكتبات المستخدمة:', 'v${AppInfo.version} is a locally owned app without subscriptions. Open-source licences:')),
+          onTap: () => showLicensePage(context: context, applicationName: AppInfo.name, applicationVersion: AppInfo.version),
         ),
       ]),
     );
@@ -495,9 +499,49 @@ class ModulesScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('الوحدات', 'Modules'))),
       body: ListView(children: [
+        const _BackgroundTile(),
+        const Divider(),
         for (final e in Modules.all.entries)
           SwitchListTile(value: st.modules[e.key] != false, title: Text(context.isAr ? e.value[0] : e.value[1]), onChanged: (v) => st.setModule(e.key, v)),
       ]),
+    );
+  }
+}
+
+class _BackgroundTile extends StatefulWidget {
+  const _BackgroundTile();
+  @override
+  State<_BackgroundTile> createState() => _BackgroundTileState();
+}
+
+class _BackgroundTileState extends State<_BackgroundTile> {
+  bool on = false;
+  String? last;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      on = await BackgroundMonitor.enabled();
+      last = await BackgroundMonitor.lastRun();
+      if (mounted) setState(() {});
+    }();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SwitchListTile(
+      value: on,
+      secondary: const Icon(Icons.radar),
+      title: Text(context.tr('المراقبة في الخلفية', 'Background monitoring')),
+      subtitle: Text(context.tr(
+              'فحص السجلات والبيئة والمخزون كل 15 دقيقة تقريباً حتى والتطبيق مغلق، مع إشعارات. لا كاميرا ولا ميكروفون ولا إنترنت في الخلفية. ',
+              'Re-checks records, environment and stock about every 15 min even when the app is closed, with notifications. No camera, microphone or network in the background. ') +
+          (last == null ? '' : '${context.tr('آخر فحص', 'Last run')}: ${last!.replaceFirst('T', ' ').split('.').first}')),
+      onChanged: (v) async {
+        await BackgroundMonitor.setEnabled(v);
+        setState(() => on = v);
+      },
     );
   }
 }
@@ -700,4 +744,85 @@ class LogScreen extends StatelessWidget {
           },
         ),
       );
+}
+
+class UpdateScreen extends StatefulWidget {
+  const UpdateScreen({super.key});
+  @override
+  State<UpdateScreen> createState() => _UpdateScreenState();
+}
+
+class _UpdateScreenState extends State<UpdateScreen> {
+  final repo = TextEditingController();
+  bool busy = false;
+  String? message;
+  UpdateInfo? info;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      repo.text = await Repo.i.setting('update.repo') ?? '';
+      if (mounted) setState(() {});
+    }();
+  }
+
+  Future<void> _check() async {
+    final ok = await confirm(
+        context,
+        context.tr('سيتصل التطبيق بـ api.github.com لقراءة آخر إصدار فقط، دون إرسال بيانات المزرعة. متابعة؟',
+            'The app will contact api.github.com only to read the latest release; no farm data is sent. Continue?'));
+    if (!ok) return;
+    setState(() {
+      busy = true;
+      message = null;
+      info = null;
+    });
+    try {
+      await Repo.i.setSetting('update.repo', repo.text.trim());
+      info = await UpdateCheck.check(repo.text.trim());
+      message = info!.newer
+          ? context.tr('يتوفر إصدار أحدث: ${info!.latest}', 'A newer version is available: ${info!.latest}')
+          : context.tr('أنت تستخدم أحدث إصدار (${AppInfo.version}).', 'You are up to date (${AppInfo.version}).');
+    } on FormatException {
+      message = context.tr('اكتب المستودع بصيغة owner/repository', 'Use the form owner/repository');
+    } catch (e) {
+      message = '${context.tr('تعذر التحقق', 'Check failed')}: $e';
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(context.tr('التحقق من التحديثات', 'Check for updates'))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('${context.tr('الإصدار الحالي', 'Current version')}: ${AppInfo.version}'),
+        const SizedBox(height: 12),
+        TextField(
+            controller: repo,
+            decoration: InputDecoration(
+                labelText: context.tr('مستودع GitHub للإصدارات', 'GitHub releases repository'), hintText: 'owner/ame-rabbit-smart-farm')),
+        const SizedBox(height: 12),
+        FilledButton.icon(
+            onPressed: busy ? null : _check,
+            icon: busy
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.system_update),
+            label: Text(context.tr('تحقق الآن', 'Check now'))),
+        if (message != null) Padding(padding: const EdgeInsets.only(top: 16), child: Text(message!)),
+        if (info?.newer == true && info?.url != null) ...[
+          const SizedBox(height: 8),
+          SelectableText(info!.url!),
+          if (info!.notes.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 8), child: Text(info!.notes)),
+        ],
+        const SizedBox(height: 16),
+        InfoBanner(
+            context.tr(
+                'لا يُنزَّل أو يُثبَّت أي شيء تلقائياً. خذ نسخة احتياطية، ثم ثبّت ملف APK الموقّع بالمفتاح نفسه فوق النسخة الحالية لتبقى البيانات.',
+                'Nothing is downloaded or installed automatically. Back up first, then install the APK signed with the same key over the current app to keep your data.'),
+            color: AppColors.grey),
+      ]),
+    );
+  }
 }

@@ -360,8 +360,8 @@ class _PhotoTabState extends State<PhotoTab> {
     return ListView(padding: const EdgeInsets.all(12), children: [
       InfoBanner(
           context.tr(
-              'لا يتضمن الإصدار 1.0.0 نموذج ذكاء اصطناعي مدرباً ومختبراً لاكتشاف الأمراض من الصور، لذلك لا تُعرض أي نتيجة تشخيصية أو نسبة ثقة. يقيس التطبيق جودة الصورة، ثم ينقلك إلى الفحص الموجه حيث تسجل ما تراه، ويجري محرك الاستنتاج التحليل.',
-              'v1.0.0 has no trained and validated disease-detection model, so no diagnostic result or confidence is shown. The app measures image quality, then takes you to the guided exam where you record what you see and the inference engine analyses it.'),
+              'لا يتضمن هذا الإصدار نموذج ذكاء اصطناعي مدرباً ومختبراً لاكتشاف الأمراض من الصور، لذلك لا تُعرض أي نتيجة تشخيصية أو نسبة ثقة. يقيس التطبيق جودة الصورة، ثم ينقلك إلى الفحص الموجه حيث تسجل ما تراه، ويجري محرك الاستنتاج التحليل.',
+              'This version has no trained and validated disease-detection model, so no diagnostic result or confidence is shown. The app measures image quality, then takes you to the guided exam where you record what you see and the inference engine analyses it.'),
           color: AppColors.warning,
           icon: Icons.info),
       Row(children: [
@@ -405,8 +405,8 @@ class ModelsTab extends StatelessWidget {
   Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
         InfoBanner(
             context.tr(
-                'الحالة: لا توجد نماذج رؤية أو صوت مدربة ومختبرة مضمنة. البنية جاهزة لتسجيل نموذج (TFLite/ONNX) مع نتائج التحقق، لكن التشغيل الفعلي للنموذج داخل التطبيق غير مُنفذ في 1.0.0 ولن يُستخدم أي نموذج حالته "غير مُتحقق منه".',
-                'Status: no trained & validated vision or audio models are bundled. A model (TFLite/ONNX) can be registered with validation results, but on-device inference is not implemented in 1.0.0 and no model marked "not validated" will be used.'),
+                'الحالة: لا توجد نماذج رؤية أو صوت مدربة ومختبرة مضمنة. البنية جاهزة لتسجيل نموذج (TFLite/ONNX) مع نتائج التحقق، لكن التشغيل الفعلي للنموذج داخل التطبيق غير مُنفذ في هذا الإصدار ولن يُستخدم أي نموذج حالته "غير مُتحقق منه".',
+                'Status: no trained & validated vision or audio models are bundled. A model (TFLite/ONNX) can be registered with validation results, but on-device inference is not implemented in this version and no model marked "not validated" will be used.'),
             color: AppColors.warning),
         ListTile(
           leading: const Icon(Icons.memory),

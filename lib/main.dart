@@ -7,6 +7,7 @@ import 'app.dart';
 import 'core/app_state.dart';
 import 'core/db.dart';
 import 'core/repo.dart';
+import 'services/background.dart';
 import 'services/notifications.dart';
 
 Future<void> main() async {
@@ -21,6 +22,7 @@ Future<void> main() async {
     final state = AppState();
     await state.load();
     await Reminders.rescheduleAll();
+    await BackgroundMonitor.init();
     runApp(ChangeNotifierProvider.value(value: state, child: const AmeApp()));
   }, (e, st) {
     Repo.i.logError('zone', e, st);

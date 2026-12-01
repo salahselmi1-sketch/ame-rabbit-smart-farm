@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:mqtt_client/mqtt_client.dart';
 import 'package:mqtt_client/mqtt_server_client.dart';
 
 import '../core/repo.dart';
+import 'sensor_ingest.dart';
 
 /// Receives sensor JSON over MQTT (e.g. from the ESP32 firmware in
 /// firmware/esp32_mqtt_sensor). Expected payload:
@@ -21,15 +21,10 @@ class MqttService extends ChangeNotifier {
   String status = 'disconnected';
   String? lastPayload;
   DateTime? lastTs;
-  final Map<String, DateTime> _lastSaved = {};
-  int minIntervalS = 60;
+  final SensorIngest _ingest = SensorIngest('mqtt');
   int farmId = 1;
 
-  static const knownParams = {
-    'temp_c': '°C', 'humidity_pct': '%', 'nh3_ppm': 'ppm', 'co2_ppm': 'ppm',
-    'light_lux': 'lux', 'air_speed_ms': 'm/s', 'water_temp_c': '°C',
-    'water_flow_lpm': 'L/min', 'power_ok': '', 'fan_ok': '',
-  };
+  static const knownParams = sensorParams;
 
   Future<void> connect({
     required String host,
@@ -85,32 +80,7 @@ class MqttService extends ChangeNotifier {
     lastPayload = text;
     lastTs = DateTime.now();
     notifyListeners();
-    try {
-      final j = jsonDecode(text);
-      if (j is! Map) return;
-      final loc = j['location']?.toString();
-      for (final k in knownParams.keys) {
-        final v = j[k];
-        double? val;
-        if (v is num) val = v.toDouble();
-        if (v is bool) val = v ? 1 : 0;
-        if (val == null) continue;
-        final last = _lastSaved[k];
-        if (last != null && DateTime.now().difference(last).inSeconds < minIntervalS) continue;
-        _lastSaved[k] = DateTime.now();
-        await Repo.i.insert('env_readings', {
-          'farm_id': farmId,
-          'ts': DateTime.now().toIso8601String(),
-          'location': loc,
-          'param': k,
-          'value': val,
-          'unit': knownParams[k],
-          'source': 'mqtt',
-        }, audit: false);
-      }
-    } catch (e, st) {
-      await Repo.i.logError('mqtt.payload', e, st);
-    }
+    await _ingest.ingest(text, farmId);
   }
 
   Future<void> disconnect() async {

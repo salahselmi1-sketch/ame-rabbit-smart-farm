@@ -21,14 +21,14 @@ class Notifier {
     ),
   );
 
-  Future<void> init() async {
+  Future<void> init({bool requestPermission = true}) async {
     try {
       tzdata.initializeTimeZones();
       const android = AndroidInitializationSettings('@mipmap/ic_launcher');
       await _plugin.initialize(const InitializationSettings(android: android));
       final impl = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
-      await impl?.requestNotificationsPermission();
+      if (requestPermission) await impl?.requestNotificationsPermission();
       _ready = true;
     } catch (e, st) {
       await Repo.i.logError('notifications.init', e, st);

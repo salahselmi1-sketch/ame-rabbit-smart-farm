@@ -133,8 +133,8 @@ class _AudioScreenState extends State<AudioScreen> {
       body: ListView(padding: const EdgeInsets.all(12), children: [
         InfoBanner(
             context.tr(
-                'يقيس التطبيق مستوى الصوت ويكتشف الأحداث الصوتية ويستخرج خصائصها (المدة، الشدة، التردد). لا يوجد نموذج تصنيف مدرب في 1.0.0، لذلك تُعرض الأحداث "غير مصنفة" إلى أن يصنفها المستخدم أو البيطري. لا يُستنتج الجوع أو العطش أو المرض من الصوت وحده. التسجيل لا يبدأ إلا بضغطك.',
-                'The app measures sound level, detects acoustic events and extracts features (duration, level, frequency). No trained classifier in 1.0.0 — events stay "unclassified" until a user/vet labels them. Hunger, thirst or disease are never inferred from sound alone. Recording starts only when you press it.'),
+                'يقيس التطبيق مستوى الصوت ويكتشف الأحداث الصوتية ويستخرج خصائصها (المدة، الشدة، التردد). لا يوجد نموذج تصنيف مدرب في هذا الإصدار، لذلك تُعرض الأحداث "غير مصنفة" إلى أن يصنفها المستخدم أو البيطري. لا يُستنتج الجوع أو العطش أو المرض من الصوت وحده. التسجيل لا يبدأ إلا بضغطك.',
+                'The app measures sound level, detects acoustic events and extracts features (duration, level, frequency). No trained classifier in this version — events stay "unclassified" until a user/vet labels them. Hunger, thirst or disease are never inferred from sound alone. Recording starts only when you press it.'),
             color: AppColors.grey),
         if (error != null) InfoBanner(error!, color: AppColors.danger),
         Card(
