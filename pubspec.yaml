@@ -39,7 +39,7 @@ dependencies:
   archive: ^3.6.1
   mobile_scanner: ^5.2.3
   encrypt: ^5.0.3
-  speech_to_text: ^6.6.2
+  speech_to_text: '>=6.6.0 <6.6.1'  # 6.6.1+ needs js 0.7 (conflicts with flutter_secure_storage 9)
   flutter_tts: ^4.0.2
   # <1.35: later releases changed to a non-OSI licence
   flutter_blue_plus: '>=1.32.12 <1.35.0'
