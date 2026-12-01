@@ -205,4 +205,41 @@ class AudioAnalyzer {
     }
     return b.buffer.asUint8List();
   }
+
+  /// Reads a PCM16 WAV (mono, or stereo mixed to mono). Throws FormatException otherwise.
+  static (Int16List, int) readWav(Uint8List bytes) {
+    final bd = ByteData.sublistView(bytes);
+    String tag(int o) => String.fromCharCodes(bytes.sublist(o, o + 4));
+    if (bytes.length < 44 || tag(0) != 'RIFF' || tag(8) != 'WAVE') throw const FormatException('not a WAV file');
+    var off = 12;
+    int? ch, rate, bits, fmt, dOff, dLen;
+    while (off + 8 <= bytes.length) {
+      final id = tag(off);
+      final len = bd.getUint32(off + 4, Endian.little);
+      if (id == 'fmt ') {
+        fmt = bd.getUint16(off + 8, Endian.little);
+        ch = bd.getUint16(off + 10, Endian.little);
+        rate = bd.getUint32(off + 12, Endian.little);
+        bits = bd.getUint16(off + 22, Endian.little);
+      } else if (id == 'data') {
+        dOff = off + 8;
+        dLen = len < bytes.length - dOff ? len : bytes.length - dOff;
+        break;
+      }
+      off += 8 + len + (len & 1);
+    }
+    if (fmt != 1 || bits != 16 || ch == null || ch < 1 || rate == null || dOff == null || dLen == null) {
+      throw const FormatException('only PCM 16-bit WAV is supported');
+    }
+    final frames = dLen ~/ (2 * ch);
+    final out = Int16List(frames);
+    for (var i = 0; i < frames; i++) {
+      var sum = 0;
+      for (var c = 0; c < ch; c++) {
+        sum += bd.getInt16(dOff + (i * ch + c) * 2, Endian.little);
+      }
+      out[i] = sum ~/ ch;
+    }
+    return (out, rate);
+  }
 }

@@ -15,11 +15,13 @@ import '../../core/i18n.dart';
 import '../../core/repo.dart';
 import '../../core/theme.dart';
 import '../../engines/image_analysis.dart';
+import '../../engines/frames.dart';
 import '../../services/incidents.dart';
+import '../../services/model_runner.dart';
 import '../health/health_screen.dart';
-import '../specs.dart';
 import '../widgets/common.dart';
-import '../widgets/entity.dart';
+import 'ai_review_screen.dart';
+import 'models_screen.dart';
 
 class VisionScreen extends StatelessWidget {
   const VisionScreen({super.key});
@@ -64,6 +66,9 @@ class _LiveMonitorTabState extends State<LiveMonitorTab> {
   final List<double> roiV = [];
   FrequencyEstimate? breathing;
   bool _raised = false;
+  bool capturing = false;
+  final List<Uint8List> clip = [];
+  DateTime _lastClip = DateTime.fromMillisecondsSinceEpoch(0);
 
   Future<void> _start() async {
     try {
@@ -114,8 +119,67 @@ class _LiveMonitorTabState extends State<LiveMonitorTab> {
     }
   }
 
+  /// Converts a camera frame to JPEG (colour when 3 YUV planes are available).
+  Uint8List _frameJpeg(CameraImage f) {
+    final pl = f.planes;
+    final im = pl.length >= 3
+        ? yuv420ToImage(
+            width: f.width,
+            height: f.height,
+            y: pl[0].bytes,
+            u: pl[1].bytes,
+            v: pl[2].bytes,
+            yRowStride: pl[0].bytesPerRow,
+            uvRowStride: pl[1].bytesPerRow,
+            uvPixelStride: pl[1].bytesPerPixel ?? 1)
+        : () {
+            final g = img.Image(width: f.width, height: f.height);
+            for (var yy = 0; yy < f.height; yy++) {
+              for (var xx = 0; xx < f.width; xx++) {
+                final v = pl[0].bytes[yy * pl[0].bytesPerRow + xx];
+                g.setPixelRgb(xx, yy, v, v, v);
+              }
+            }
+            return g;
+          }();
+    return toJpeg(im, maxSide: 800);
+  }
+
+  void _startClip() {
+    clip.clear();
+    _lastClip = DateTime.fromMillisecondsSinceEpoch(0);
+    setState(() => capturing = true);
+  }
+
+  Future<void> _finishClip() async {
+    final act = motion.activity(const Duration(minutes: 1), DateTime.now());
+    final ctxText = [
+      'Short clip: ${clip.length} frames ~1.5 s apart from a fixed phone camera.',
+      if (act != null) 'Measured moving-pixel ratio (last minute): ${(act * 100).toStringAsFixed(2)}%.',
+      if (breathing != null && breathing!.reliable) 'Measured breathing estimate: ${breathing!.perMinute.toStringAsFixed(0)}/min.',
+      if (quality != null) 'Image quality check: ${quality!.usable ? 'usable' : 'issues ${quality!.issues.join(',')}'}.',
+    ].join(' ');
+    final frames = List<Uint8List>.of(clip);
+    await _stop();
+    if (!mounted) return;
+    await runVisionAi(context, jpegs: frames, contextText: ctxText);
+  }
+
   void _onFrame(CameraImage f) {
     final now = DateTime.now();
+    if (capturing && now.difference(_lastClip).inMilliseconds >= 1500) {
+      _lastClip = now;
+      try {
+        clip.add(_frameJpeg(f));
+      } catch (e, st) {
+        Repo.i.logError('camera.clip', e, st);
+      }
+      if (clip.length >= 4) {
+        capturing = false;
+        _finishClip();
+        return;
+      }
+    }
     final minGap = breathingMode ? 80 : 300;
     if (now.difference(_lastProc).inMilliseconds < minGap) return;
     _lastProc = now;
@@ -192,8 +256,8 @@ class _LiveMonitorTabState extends State<LiveMonitorTab> {
     return ListView(padding: const EdgeInsets.all(10), children: [
       InfoBanner(
           context.tr(
-              'يقيس هذا الوضع جودة الصورة والحركة في المشهد (فرق الإطارات) — وهي قياسات حقيقية. لا يحدد الأمراض. لا يتم تسجيل أو حفظ أي فيديو. الكاميرا تعمل فقط أثناء فتح هذه الشاشة.',
-              'This mode measures image quality and scene motion (frame differencing) — real measurements. It does not diagnose disease. No video is recorded or stored. The camera runs only while this screen is open.'),
+              'يقيس هذا الوضع جودة الصورة والحركة في المشهد (فرق الإطارات) — وهي قياسات حقيقية. لا يحدد الأمراض. لا يُحفظ فيديو؛ زر "تحليل مقطع" يلتقط 4 لقطات فقط ويعرضها عليك قبل أي إرسال. الكاميرا تعمل فقط أثناء فتح هذه الشاشة.',
+              'This mode measures image quality and scene motion (frame differencing) — real measurements. It does not diagnose disease. No video is stored; "AI clip analysis" captures only 4 frames and shows them to you before anything is sent. The camera runs only while this screen is open.'),
           color: AppColors.grey),
       if (error != null) InfoBanner(error!, color: AppColors.danger),
       AspectRatio(
@@ -231,6 +295,13 @@ class _LiveMonitorTabState extends State<LiveMonitorTab> {
             child: OutlinedButton(
                 onPressed: running ? _setBaseline : null, child: Text(context.tr('حفظ خط أساس النشاط (2 د)', 'Save activity baseline (2 min)')))),
       ]),
+      FilledButton.tonalIcon(
+        onPressed: running && !capturing ? _startClip : null,
+        icon: const Icon(Icons.auto_awesome),
+        label: Text(capturing
+            ? '${context.tr('جارٍ التقاط المقطع', 'Capturing clip')} ${clip.length}/4…'
+            : context.tr('تحليل مقطع بالذكاء الاصطناعي (4 لقطات، عبر الإنترنت)', 'AI clip analysis (4 frames, online)')),
+      ),
       SwitchListTile(
         title: Text(context.tr('تنبيه عند انعدام الحركة', 'Alert on no motion')),
         subtitle: Text('${context.tr('المدة', 'Window')}: $inactivityMinutes ${context.tr('دقيقة', 'min')}'),
@@ -300,9 +371,22 @@ class PhotoTab extends StatefulWidget {
 }
 
 class _PhotoTabState extends State<PhotoTab> {
-  String? path;
-  QualityReport? q;
+  final List<String> paths = [];
+  final Map<String, QualityReport> qualities = {};
   bool busy = false;
+  List<ModelMeta> models = [];
+  final Map<String, List<ModelPrediction>> modelResults = {};
+  String? modelError;
+
+  String? get path => paths.isEmpty ? null : paths.first;
+
+  @override
+  void initState() {
+    super.initState();
+    ModelRunner.validated('disease_vision').then((m) {
+      if (mounted) setState(() => models = m);
+    });
+  }
 
   Future<void> _pick(ImageSource src) async {
     final x = await ImagePicker().pickImage(source: src, maxWidth: 1600, imageQuality: 90);
@@ -336,10 +420,43 @@ class _PhotoTabState extends State<PhotoTab> {
       'quality_json': jsonEncode(report.toJson()),
     });
     setState(() {
-      path = dest;
-      q = report;
+      paths.add(dest);
+      qualities[dest] = report;
       busy = false;
     });
+  }
+
+  Future<void> _aiDescribe() async {
+    final jpegs = <Uint8List>[];
+    for (final f in paths.take(4)) {
+      final d = img.decodeImage(await File(f).readAsBytes());
+      if (d != null) jpegs.add(toJpeg(d, maxSide: 1024));
+    }
+    if (jpegs.isEmpty || !mounted) return;
+    final q = paths.map((f) => qualities[f]?.usable == false ? 'poor' : 'ok').join(',');
+    await runVisionAi(context, jpegs: jpegs, photoPath: path, contextText: 'app image-quality check per photo: $q');
+  }
+
+  Future<void> _runModel(ModelMeta m) async {
+    setState(() => modelError = null);
+    try {
+      final d = img.decodeImage(await File(path!).readAsBytes());
+      if (d == null) throw StateError('decode');
+      final r = ModelRunner.classifyImage(m, d);
+      setState(() => modelResults[m.name] = r);
+      await Repo.i.insert('media', {
+        'ts': DateTime.now().toIso8601String(),
+        'path': path,
+        'kind': 'model_vision',
+        'exam_json': jsonEncode({
+          'model': m.name,
+          'predictions': [for (final x in r) {'label': x.label, 'score': x.score}],
+        }),
+      });
+    } catch (e, st) {
+      await Repo.i.logError('vision.model', e, st);
+      setState(() => modelError = '$e');
+    }
   }
 
   String _issue(String code) {
@@ -360,39 +477,92 @@ class _PhotoTabState extends State<PhotoTab> {
     return ListView(padding: const EdgeInsets.all(12), children: [
       InfoBanner(
           context.tr(
-              'لا يتضمن هذا الإصدار نموذج ذكاء اصطناعي مدرباً ومختبراً لاكتشاف الأمراض من الصور، لذلك لا تُعرض أي نتيجة تشخيصية أو نسبة ثقة. يقيس التطبيق جودة الصورة، ثم ينقلك إلى الفحص الموجه حيث تسجل ما تراه، ويجري محرك الاستنتاج التحليل.',
-              'This version has no trained and validated disease-detection model, so no diagnostic result or confidence is shown. The app measures image quality, then takes you to the guided exam where you record what you see and the inference engine analyses it.'),
-          color: AppColors.warning,
+              'ثلاث طرق للتحليل: (1) قياس جودة الصورة دائماً؛ (2) وصف بالذكاء الاصطناعي عبر الإنترنت لما يظهر في الصور — بموافقتك، وصف مساعد وليس تشخيصاً؛ (3) نموذج محلي دون إنترنت إذا استورد المالك نموذجاً وتحقق منه. ثم تؤكد العلامات بنفسك في الفحص الموجه.',
+              'Three ways: (1) image-quality check, always; (2) online AI description of what is visible — with your consent, assistive not a diagnosis; (3) an on-device model if the owner imported and validated one. You then confirm the signs yourself in the guided exam.'),
+          color: AppColors.grey,
           icon: Icons.info),
       Row(children: [
-        Expanded(child: FilledButton.icon(onPressed: () => _pick(ImageSource.camera), icon: const Icon(Icons.camera_alt), label: Text(context.tr('تصوير', 'Camera')))),
+        Expanded(
+            child: FilledButton.icon(
+                onPressed: () => _pick(ImageSource.camera),
+                icon: const Icon(Icons.camera_alt),
+                label: Text(paths.isEmpty ? context.tr('تصوير', 'Camera') : context.tr('صورة أخرى', 'Another photo')))),
         const SizedBox(width: 8),
-        Expanded(child: OutlinedButton.icon(onPressed: () => _pick(ImageSource.gallery), icon: const Icon(Icons.photo), label: Text(context.tr('من المعرض', 'Gallery')))),
+        Expanded(
+            child: OutlinedButton.icon(
+                onPressed: () => _pick(ImageSource.gallery), icon: const Icon(Icons.photo), label: Text(context.tr('من المعرض', 'Gallery')))),
       ]),
       if (busy) const Padding(padding: EdgeInsets.all(20), child: Center(child: CircularProgressIndicator())),
-      if (path != null) ...[
+      if (paths.isNotEmpty) ...[
         const SizedBox(height: 10),
-        ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(path!), height: 260, fit: BoxFit.contain)),
-        if (q != null)
-          Card(
-            child: ListTile(
-              leading: Icon(q!.usable ? Icons.check_circle : Icons.warning, color: q!.usable ? AppColors.ok : AppColors.warning),
-              title: Text(q!.usable ? context.tr('جودة الصورة مقبولة', 'Image quality acceptable') : context.tr('جودة الصورة غير كافية', 'Image quality insufficient')),
+        SizedBox(
+          height: 200,
+          child: ListView(scrollDirection: Axis.horizontal, children: [
+            for (final f in paths)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Stack(children: [
+                  ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.file(File(f), height: 200, fit: BoxFit.contain)),
+                  Positioned(
+                    top: 2,
+                    right: 2,
+                    child: CircleAvatar(
+                      radius: 14,
+                      backgroundColor: Colors.black54,
+                      child: IconButton(
+                          padding: EdgeInsets.zero,
+                          iconSize: 16,
+                          icon: const Icon(Icons.close, color: Colors.white),
+                          onPressed: () => setState(() => paths.remove(f))),
+                    ),
+                  ),
+                ]),
+              ),
+          ]),
+        ),
+        for (final f in paths)
+          if (qualities[f] != null)
+            ListTile(
+              dense: true,
+              leading: Icon(qualities[f]!.usable ? Icons.check_circle : Icons.warning,
+                  color: qualities[f]!.usable ? AppColors.ok : AppColors.warning),
+              title: Text('${context.tr('صورة', 'Photo')} ${paths.indexOf(f) + 1}: '
+                  '${qualities[f]!.usable ? context.tr('جودة مقبولة', 'quality acceptable') : context.tr('جودة غير كافية', 'insufficient quality')}'),
               subtitle: Text([
-                '${context.tr('السطوع', 'Brightness')} ${q!.brightness.toStringAsFixed(0)}/255',
-                '${context.tr('التباين', 'Contrast')} ${q!.contrast.toStringAsFixed(0)}',
-                '${context.tr('الحدة', 'Sharpness')} ${q!.sharpness.toStringAsFixed(0)}',
-                ...q!.issues.map(_issue),
+                '${context.tr('السطوع', 'Brightness')} ${qualities[f]!.brightness.toStringAsFixed(0)}',
+                '${context.tr('التباين', 'Contrast')} ${qualities[f]!.contrast.toStringAsFixed(0)}',
+                '${context.tr('الحدة', 'Sharpness')} ${qualities[f]!.sharpness.toStringAsFixed(0)}',
+                ...qualities[f]!.issues.map(_issue),
               ].join(' • ')),
             ),
-          ),
-        Text(context.tr('للحصول على صورة مفيدة: إضاءة طبيعية جانبية، الهاتف ثابت، المنطقة المصابة تملأ الإطار، صورة لكل جهة، ولا يُعتمد على صورة واحدة.',
-            'For a useful photo: side natural light, steady phone, the area fills the frame, one photo per side; never rely on one photo.')),
+        Text(context.tr('للحصول على صور مفيدة: إضاءة طبيعية جانبية، الهاتف ثابت، المنطقة المصابة تملأ الإطار، صورة لكل جهة (حتى 4 صور).',
+            'For useful photos: side natural light, steady phone, the area fills the frame, one photo per side (up to 4).')),
         const SizedBox(height: 10),
         FilledButton.icon(
+          onPressed: _aiDescribe,
+          icon: const Icon(Icons.auto_awesome),
+          label: Text(context.tr('وصف بالذكاء الاصطناعي (عبر الإنترنت)', 'AI description (online)')),
+        ),
+        for (final m in models)
+          OutlinedButton.icon(
+            onPressed: () => _runModel(m),
+            icon: const Icon(Icons.memory),
+            label: Text('${context.tr('نموذج محلي', 'On-device model')}: ${m.name}'),
+          ),
+        if (modelError != null) InfoBanner(modelError!, color: AppColors.danger),
+        for (final m in models)
+          if (modelResults[m.name] != null)
+            ModelResultCard(
+              meta: m,
+              predictions: modelResults[m.name]!,
+              onUseFacts: (facts) => Navigator.push(
+                  context, MaterialPageRoute(builder: (_) => GuidedExamScreen(photoPath: path, presetFacts: facts))),
+            ),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
           onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => GuidedExamScreen(photoPath: path))),
           icon: const Icon(Icons.checklist),
-          label: Text(context.tr('متابعة إلى الفحص الموجه', 'Continue to guided exam')),
+          label: Text(context.tr('متابعة إلى الفحص الموجه دون ذكاء اصطناعي', 'Continue to guided exam without AI')),
         ),
       ],
     ]);
@@ -402,23 +572,5 @@ class _PhotoTabState extends State<PhotoTab> {
 class ModelsTab extends StatelessWidget {
   const ModelsTab({super.key});
   @override
-  Widget build(BuildContext context) => ListView(padding: const EdgeInsets.all(12), children: [
-        InfoBanner(
-            context.tr(
-                'الحالة: لا توجد نماذج رؤية أو صوت مدربة ومختبرة مضمنة. البنية جاهزة لتسجيل نموذج (TFLite/ONNX) مع نتائج التحقق، لكن التشغيل الفعلي للنموذج داخل التطبيق غير مُنفذ في هذا الإصدار ولن يُستخدم أي نموذج حالته "غير مُتحقق منه".',
-                'Status: no trained & validated vision or audio models are bundled. A model (TFLite/ONNX) can be registered with validation results, but on-device inference is not implemented in this version and no model marked "not validated" will be used.'),
-            color: AppColors.warning),
-        ListTile(
-          leading: const Icon(Icons.memory),
-          title: Text(context.tr('سجل النماذج', 'Model registry')),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EntityListScreen(spec: Specs.aiModels))),
-        ),
-        ListTile(
-          leading: const Icon(Icons.dataset),
-          title: Text(context.tr('بناء قاعدة بيانات تدريبية', 'Build a training dataset')),
-          subtitle: Text(context.tr('كل صورة تُلتقط تُحفظ مع مقاييس جودتها، وكل فحص موجه يُحفظ كحالة صحية. يمكن تصديرها من شاشة التقارير (JSON) بعد مراجعة المختص.',
-              'Every captured photo is stored with quality metrics and each guided exam is stored as a health case; export from Reports (JSON) after expert review.')),
-        ),
-      ]);
+  Widget build(BuildContext context) => const ModelsPanel();
 }

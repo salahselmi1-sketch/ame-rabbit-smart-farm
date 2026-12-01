@@ -4,8 +4,8 @@
 1. أنشئ مستودعاً على GitHub وارفع محتوى المشروع كما هو (المجلد `android/` يُولَّد آلياً).
 2. يبدأ سير العمل `.github/workflows/build.yml` تلقائياً عند كل `push`، أو يدوياً من تبويب **Actions → Build, test & package → Run workflow**.
 3. الخطوات: تثبيت Flutter 3.24.5 وJava 17 ← توليد مشروع أندرويد وضبطه (`tool/prepare_android.py`) ← `flutter analyze` ← `flutter test` ← اختبارات Python ← بناء APK ثم AAB.
-4. نزّل الملف المضغوط **ame-rabbit-smart-farm-build** من صفحة التشغيل؛ يحتوي `AME-Rabbit-Smart-Farm-v1.1.0.apk` و`.aab` وتقارير التحليل والاختبارات.
-5. لإصدار رسمي: أنشئ وسماً `v1.1.0` فيُنشأ Release يحتوي الملفات.
+4. نزّل الملف المضغوط **ame-rabbit-smart-farm-build** من صفحة التشغيل؛ يحتوي `AME-Rabbit-Smart-Farm-v1.2.0.apk` و`.aab` وتقارير التحليل والاختبارات.
+5. لإصدار رسمي: أنشئ وسماً `v1.2.0` فيُنشأ Release يحتوي الملفات.
 
 ### التوقيع للنشر في Google Play (اختياري)
 بدون أسرار التوقيع يُوقَّع APK بمفتاح التصحيح (صالح للتثبيت والتجربة فقط).

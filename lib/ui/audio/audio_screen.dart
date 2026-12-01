@@ -15,6 +15,8 @@ import '../../core/i18n.dart';
 import '../../core/repo.dart';
 import '../../core/theme.dart';
 import '../../engines/audio_analysis.dart';
+import '../../services/model_runner.dart';
+import '../vision/ai_review_screen.dart';
 import '../widgets/common.dart';
 
 const audioLabels = <String, List<String>>{
@@ -187,6 +189,10 @@ class ClipDetail extends StatefulWidget {
 class _ClipDetailState extends State<ClipDetail> {
   DbRow? c;
   List<Map<String, dynamic>> ev = [];
+  List<ModelMeta> models = [];
+  ModelMeta? usedModel;
+  List<ModelPrediction>? preds;
+  String? modelError;
 
   @override
   void initState() {
@@ -197,7 +203,29 @@ class _ClipDetailState extends State<ClipDetail> {
   Future<void> _load() async {
     c = await Repo.i.get('audio_clips', widget.id);
     ev = (jsonDecode(c?['events_json'] as String? ?? '[]') as List).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+    models = await ModelRunner.validated('audio_classification');
     if (mounted) setState(() {});
+  }
+
+  Future<void> _classify(ModelMeta m) async {
+    setState(() {
+      modelError = null;
+      preds = null;
+    });
+    try {
+      final (pcm, rate) = AudioAnalyzer.readWav(await File(c!['path'] as String).readAsBytes());
+      final r = ModelRunner.classifyAudio(m, pcm, rate);
+      setState(() {
+        usedModel = m;
+        preds = r;
+      });
+      await Repo.i.update('audio_clips', widget.id, {
+        'notes': 'model ${m.name}: ${r.map((x) => '${x.label}=${x.score.toStringAsFixed(2)}').join(', ')}',
+      });
+    } catch (e, st) {
+      await Repo.i.logError('audio.model', e, st);
+      setState(() => modelError = '$e');
+    }
   }
 
   Future<void> _label(int i) async {
@@ -249,6 +277,18 @@ class _ClipDetailState extends State<ClipDetail> {
         Text('${context.tr('المدة', 'Duration')} ${fmt(Repo.d(x['duration_s']))} s • RMS ${fmt(Repo.d(x['rms_db']))} dBFS • ${context.tr('القمة', 'Peak')} ${fmt(Repo.d(x['peak_db']))} dBFS'),
         InfoBanner(context.tr('للاستماع: زر المشاركة يفتح الملف في مشغل الصوت. صنّف كل حدث بعد الاستماع إليه.', 'To listen: the share button opens the file in a player. Label each event after listening.'),
             color: AppColors.grey),
+        for (final m in models)
+          OutlinedButton.icon(
+              onPressed: () => _classify(m),
+              icon: const Icon(Icons.memory),
+              label: Text('${context.tr('تصنيف بالنموذج المحلي', 'Classify with on-device model')}: ${m.name}')),
+        if (modelError != null) InfoBanner(modelError!, color: AppColors.danger),
+        if (preds != null && usedModel != null) ModelResultCard(meta: usedModel!, predictions: preds!),
+        if (models.isEmpty)
+          Text(
+              context.tr('لا يوجد نموذج تصنيف صوتي متحقق منه. يمكن للمالك استيراده من الكاميرا ← النماذج.',
+                  'No validated audio model. The owner can import one in Camera → Models.'),
+              style: const TextStyle(fontSize: 11)),
         if (ev.isEmpty) EmptyState(context.tr('لم تُكتشف أحداث فوق مستوى الضجيج', 'No events above noise floor')),
         for (var i = 0; i < ev.length; i++)
           ListTile(

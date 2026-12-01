@@ -196,7 +196,7 @@ class AppDb {
       'name': 'لا يوجد نموذج رؤية مدرب / No trained vision model',
       'task': 'disease_vision',
       'status': 'missing',
-      'notes': 'v1.0.0 does not bundle a validated disease-detection model. Guided examination is used instead.',
+      'notes': 'Placeholder: no validated disease-detection model is bundled. Import and validate a TFLite model in Camera → Models.',
     });
     b.insert('ai_models', {
       'name': 'لا يوجد نموذج تصنيف صوتي / No audio classifier',

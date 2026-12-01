@@ -20,6 +20,9 @@ import 'package:ame_rabbit_smart_farm/engines/pedigree.dart';
 import 'package:ame_rabbit_smart_farm/engines/simplex.dart';
 import 'package:ame_rabbit_smart_farm/engines/stats.dart';
 import 'package:ame_rabbit_smart_farm/engines/tasks.dart';
+import 'package:ame_rabbit_smart_farm/engines/frames.dart';
+import 'package:ame_rabbit_smart_farm/services/vision_ai.dart';
+import 'package:image/image.dart' as img;
 import 'package:ame_rabbit_smart_farm/services/sensor_ingest.dart';
 import 'package:ame_rabbit_smart_farm/services/update_check.dart';
 
@@ -446,6 +449,76 @@ void main() {
       expect(compareVersions('1.1', '1.1.0'), 0);
       expect(compareVersions('1.0.9', '1.1.0'), lessThan(0));
       expect(compareVersions('v1.10.0', 'v1.9.3'), greaterThan(0));
+    });
+  });
+
+  group('v1.2: AI vision, on-device models, required rule conditions', () {
+    test('vision reply parser keeps only known signs and never invents answers', () {
+      const reply = 'Here you go:\n```json\n{"image_quality":"fair","description":"Rabbit, crusts on ear.",'
+          '"observations":[{"fact":"ear_crusts","present":true,"evidence":"brown crusts"},'
+          '{"fact":"ear_crusts","present":false},{"fact":"made_up","present":true},'
+          '{"fact":"sore_hocks","present":"maybe"},{"fact":"alopecia","present":false,"evidence":"coat intact"}],'
+          '"limitations":"feet not visible"}\n```';
+      final r = parseVisionReply(reply, model: 'm');
+      expect(r.imageQuality, 'fair');
+      expect(r.observations.map((o) => o.fact), ['ear_crusts', 'sore_hocks', 'alopecia']);
+      expect(r.observations[0].present, isTrue);
+      expect(r.observations[1].present, isNull); // "maybe" is not a boolean
+      expect(r.observations[2].present, isFalse);
+      expect(r.limitations, 'feet not visible');
+      final bad = parseVisionReply('I cannot help with that.');
+      expect(bad.parsed, isFalse);
+      expect(bad.observations, isEmpty);
+    });
+    test('vision prompt forbids diagnosis and lists every visual sign', () {
+      final pr = buildVisionPrompt(ar: true, context: 'temp 30');
+      for (final k in visualFactKeys) {
+        expect(pr, contains(k));
+        expect(FactCatalog.facts.containsKey(k), isTrue, reason: k);
+      }
+      expect(pr, contains('Do NOT diagnose'));
+      expect(pr, contains('Arabic'));
+    });
+    test('labels: plain text and YAMNet-style CSV with quoted commas', () {
+      expect(parseLabels('a\nb\n\nc\n'), ['a', 'b', 'c']);
+      expect(parseLabels('index,mid,display_name\n0,/m/09x0r,Speech\n1,/m/0ytgt,"Child speech, kid speaking"\n'),
+          ['Speech', 'Child speech, kid speaking']);
+      expect(topK([0.1, 0.7, 0.2], 2), [1, 2]);
+    });
+    test('YUV → RGB and model input tensor', () {
+      final y = Uint8List.fromList(List.filled(16, 100));
+      final uv = Uint8List.fromList(List.filled(4, 128));
+      final im = yuv420ToImage(width: 4, height: 4, y: y, u: uv, v: uv, yRowStride: 4, uvRowStride: 2, uvPixelStride: 1);
+      final px = im.getPixel(2, 3);
+      expect([px.r, px.g, px.b], [100, 100, 100]);
+      final t = imageToTensor(im, 2, 3, '0_1');
+      expect([t.length, t[0].length, t[0][0].length, t[0][0][0].length], [1, 2, 3, 3]);
+      expect(t[0][0][0][0], closeTo(100 / 255, 1e-9));
+      expect(imageToTensor(im, 2, 2, '-1_1')[0][1][1][2], closeTo(100 / 127.5 - 1, 1e-9));
+      expect(imageToTensor(im, 2, 2, 'uint8')[0][0][0][0], 100);
+      final jpg = toJpeg(img.Image(width: 2000, height: 1000), maxSide: 500);
+      final back = img.decodeJpg(jpg)!;
+      expect([back.width, back.height], [500, 250]);
+    });
+    test('WAV read/write round trip', () {
+      final pcm = Int16List.fromList([0, 1000, -1000, 32767, -32768]);
+      final (back, rate) = AudioAnalyzer.readWav(AudioAnalyzer.wav(pcm, 16000));
+      expect(rate, 16000);
+      expect(back, pcm);
+      expect(() => AudioAnalyzer.readWav(Uint8List(10)), throwsFormatException);
+    });
+    test('a required condition that is not met blocks the rule', () {
+      final cocc = [
+        for (final r in seedRules)
+          if (r['code'] == 'coccidiosis')
+            Rule.fromRow({'code': r['code'], 'name_ar': r['name_ar'], 'severity': r['severity'], 'body_json': jsonEncode(r['body'])})
+      ].single;
+      final eng = InferenceEngine([cocc]);
+      final facts = {'age_days': 50, 'weight_loss': true, 'adg_g': 10.0, 'pot_belly': true, 'perineal_soiling': true, 'nec_liver_white_nodules': true};
+      expect(eng.evaluate({...facts, 'diarrhea': false}), isEmpty);
+      expect(eng.undetermined({...facts, 'diarrhea': false}), isEmpty);
+      expect(eng.evaluate({...facts, 'diarrhea': true}), hasLength(1));
+      expect(eng.undetermined(facts), hasLength(1)); // diarrhoea unknown → ask for it
     });
   });
 }

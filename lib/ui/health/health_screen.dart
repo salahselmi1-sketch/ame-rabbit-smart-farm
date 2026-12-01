@@ -194,10 +194,10 @@ class _GuidedExamScreenState extends State<GuidedExamScreen> {
   bool loading = true;
 
   static const groups = <String, List<String>>{
-    'general': ['lethargy', 'anorexia', 'weight_loss', 'fever_suspected', 'rapid_breathing', 'ears_hot_red', 'convulsions'],
+    'general': ['lethargy', 'hunched_posture', 'anorexia', 'weight_loss', 'fever_suspected', 'rapid_breathing', 'ears_hot_red', 'convulsions'],
     'head': ['nasal_discharge', 'sneezing', 'eye_discharge', 'eyelid_swelling', 'epistaxis', 'drooling', 'selective_eating', 'teeth_grinding', 'head_tilt'],
-    'ears_skin': ['head_shaking', 'ear_crusts', 'skin_crusts', 'alopecia', 'itching', 'skin_nodules', 'sore_hocks', 'genital_swelling', 'jaundice'],
-    'digestive': ['diarrhea', 'no_feces', 'small_feces', 'abdominal_distension', 'pot_belly', 'recent_feed_change'],
+    'ears_skin': ['head_shaking', 'ear_crusts', 'skin_crusts', 'alopecia', 'itching', 'skin_nodules', 'visible_wound', 'sore_hocks', 'genital_swelling', 'jaundice'],
+    'digestive': ['diarrhea', 'perineal_soiling', 'no_feces', 'small_feces', 'abdominal_distension', 'pot_belly', 'recent_feed_change'],
     'repro': ['lactating', 'hot_swollen_mammary'],
     'history': ['multiple_sudden_deaths', 'vaccinated_rhd', 'vaccinated_myxo', 'water_available'],
   };

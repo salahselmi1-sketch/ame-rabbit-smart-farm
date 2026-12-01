@@ -58,7 +58,12 @@ for p in sorted((ROOT / 'lib').rglob('*.dart')):
         while depth and i < len(src):
             depth += {'{': 1, '}': -1}.get(src[i], 0); i += 1
         body = src[m.end():i - 1]
-        flat = re.sub(r'\{[^{}]*\}', '', body)
+        flat = body
+        while True:
+            nxt = re.sub(r'\{[^{}]*\}', '', flat)
+            if nxt == flat:
+                break
+            flat = nxt
         for k in re.findall(r"^\s*'(\w+)'\s*:", flat, re.M) + re.findall(r"[{,]\s*'(\w+)'\s*:", '{' + flat):
             if k not in cols[table]:
                 line = src[:m.start()].count('\n') + 1

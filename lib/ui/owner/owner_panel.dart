@@ -21,6 +21,7 @@ import '../../services/update_check.dart';
 import '../specs.dart';
 import '../widgets/common.dart';
 import '../widgets/entity.dart';
+import '../vision/models_screen.dart';
 
 class OwnerPanel extends StatelessWidget {
   const OwnerPanel({super.key});
@@ -46,7 +47,8 @@ class OwnerPanel extends StatelessWidget {
         tile(Icons.science, 'الاحتياجات الغذائية', 'Nutrient requirements', EntityListScreen(spec: Specs.requirements)),
         tile(Icons.grass, 'المواد الخام', 'Ingredients', EntityListScreen(spec: Specs.ingredients)),
         tile(Icons.tune, 'الحدود البيئية', 'Environmental limits', EntityListScreen(spec: Specs.thresholds)),
-        tile(Icons.memory, 'نماذج الذكاء الاصطناعي', 'AI models', EntityListScreen(spec: Specs.aiModels)),
+        tile(Icons.memory, 'نماذج الذكاء الاصطناعي', 'AI models',
+            Scaffold(appBar: AppBar(title: Text(context.tr('نماذج الذكاء الاصطناعي', 'AI models'))), body: const ModelsPanel())),
         SectionTitle(context.tr('الإدارة', 'Administration')),
         tile(Icons.people, 'المستخدمون والصلاحيات', 'Users & permissions', const UsersScreen()),
         tile(Icons.agriculture, 'المزارع', 'Farms', const FarmsScreen()),
@@ -611,6 +613,12 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
                   labelText: 'Base URL', helperText: context.tr('Anthropic: فارغ = الافتراضي. المتوافق: مثل https://host/v1', 'Anthropic: empty = default. Compatible: e.g. https://host/v1'))),
           const SizedBox(height: 8),
           TextField(controller: model, textDirection: TextDirection.ltr, decoration: InputDecoration(labelText: context.tr('اسم النموذج', 'Model name'))),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                context.tr('لتحليل الصور ومقاطع الكاميرا اختر نموذجاً يدعم الصور (Vision).', 'For photo and camera-clip analysis choose a vision-capable model.'),
+                style: const TextStyle(fontSize: 11)),
+          ),
           const SizedBox(height: 8),
           TextField(
               controller: key,

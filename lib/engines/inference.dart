@@ -16,7 +16,9 @@ class Condition {
   final String op; // > >= < <= == != true false in between
   final dynamic value;
   final double weight;
-  const Condition(this.fact, this.op, [this.value, this.weight = 1]);
+  /// A required condition must be MET for the rule to be supported.
+  final bool required;
+  const Condition(this.fact, this.op, [this.value, this.weight = 1, this.required = false]);
 
   static const ops = ['>', '>=', '<', '<=', '==', '!=', 'true', 'false', 'in', 'between'];
 
@@ -25,9 +27,11 @@ class Condition {
         j['op'] as String,
         j['value'],
         (j['weight'] as num?)?.toDouble() ?? 1,
+        j['required'] == true,
       );
 
-  Map<String, dynamic> toJson() => {'fact': fact, 'op': op, if (value != null) 'value': value, 'weight': weight};
+  Map<String, dynamic> toJson() =>
+      {'fact': fact, 'op': op, if (value != null) 'value': value, 'weight': weight, if (required) 'required': true};
 
   /// true / false, or null when the fact is missing or not comparable.
   bool? test(Map<String, dynamic> facts) {
@@ -170,11 +174,16 @@ class Hypothesis {
   final double coverage;
   const Hypothesis(this.rule, this.matched, this.unmet, this.missing, this.score, this.coverage);
 
-  bool get supported => score >= rule.minScore;
+  /// Every `required` condition must be among the matched evidence.
+  bool get requiredMet => rule.conditions.where((c) => c.required).every((c) => matched.any((e) => identical(e.condition, c)));
+
+  bool get supported => score >= rule.minScore && requiredMet;
 
   /// Could reach the threshold if the missing data turned out positive.
   bool get undetermined {
     if (supported || missing.isEmpty) return false;
+    // a failed required condition can never be rescued by missing data
+    if (rule.conditions.any((c) => c.required && unmet.any((e) => identical(e.condition, c)))) return false;
     final mw = missing.fold<double>(0, (s, c) => s + c.weight);
     final tw = rule.totalWeight;
     return tw > 0 && score + mw / tw >= rule.minScore;
@@ -276,6 +285,7 @@ class FactCatalog {
     'resp_rate_bpm': ['num', 'معدل التنفس /دقيقة', 'Respiratory rate /min'],
     // guided examination — general
     'lethargy': ['bool', 'خمول', 'Lethargy'],
+    'hunched_posture': ['bool', 'وضعية منحنية/متكورة', 'Hunched posture'],
     'anorexia': ['bool', 'فقدان الشهية', 'Not eating'],
     'fever_suspected': ['bool', 'اشتباه حمى (أذنان ساخنتان مع خمول)', 'Suspected fever'],
     'rapid_breathing': ['bool', 'تنفس سريع / لهاث', 'Rapid breathing / panting'],
@@ -298,11 +308,13 @@ class FactCatalog {
     'alopecia': ['bool', 'تساقط الشعر', 'Hair loss'],
     'itching': ['bool', 'حكة', 'Itching'],
     'skin_nodules': ['bool', 'عقيدات / تورمات جلدية', 'Skin nodules / swellings'],
+    'visible_wound': ['bool', 'جرح ظاهر', 'Visible wound'],
     'sore_hocks': ['bool', 'تقرحات باطن القدم', 'Sore hocks'],
     'genital_swelling': ['bool', 'تورم الأعضاء التناسلية', 'Genital swelling'],
     'jaundice': ['bool', 'اصفرار الأغشية', 'Jaundice'],
     // digestive
     'diarrhea': ['bool', 'إسهال', 'Diarrhoea'],
+    'perineal_soiling': ['bool', 'اتساخ منطقة الشرج بالبراز', 'Faecal soiling of the perineum'],
     'no_feces': ['bool', 'لا يوجد براز', 'No droppings'],
     'small_feces': ['bool', 'براز صغير / قليل', 'Small / few droppings'],
     'abdominal_distension': ['bool', 'انتفاخ البطن', 'Abdominal distension'],
