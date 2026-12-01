@@ -1,5 +1,6 @@
 import '../core/repo.dart';
 import '../engines/breeding_calendar.dart';
+import '../engines/business.dart';
 import '../engines/stats.dart';
 import 'notifications.dart';
 
@@ -276,6 +277,24 @@ class AlertScanner {
         raised++;
       }
     }
+    // Outbreak clustering: sickness/deaths concentrated in one section.
+    for (final c in await clusters(farmId)) {
+      if (await IncidentService.raise(
+              farmId: farmId,
+              dedupeKey: 'cluster:${c.section}',
+              source: 'records',
+              category: 'biosecurity',
+              title: t('تجمع حالات مرضية في القسم ${c.section}', 'Cluster of cases in section ${c.section}'),
+              details: t(
+                  '${c.cases} حالة (${c.deaths} نفوق) في ${c.cages} أقفاص خلال 7 أيام. قد يدل على عدوى أو مشكلة مشتركة (علف، ماء، تهوية).',
+                  '${c.cases} cases (${c.deaths} deaths) in ${c.cages} cages within 7 days. May indicate infection or a shared cause (feed, water, ventilation).'),
+              severity: c.deaths >= 2 ? 'critical' : 'high',
+              actions: t('اعزل القسم، أوقف نقل الحيوانات منه، لا تشرّح عند الاشتباه بالنزف الفيروسي، أرسل ملف حالة للبيطري، افحص العلف والماء',
+                  'Isolate the section, stop moving animals out, do not open carcasses if RHD is suspected, send a case file to the vet, check feed and water')) !=
+          null) {
+        raised++;
+      }
+    }
     return raised;
   }
 
@@ -292,6 +311,32 @@ class AlertScanner {
     final r = await Repo.i.query('env_readings',
         where: 'farm_id = ? AND param = ? AND ts >= ?', args: [farmId, param, since], orderBy: 'ts DESC', limit: 1);
     return r.isEmpty ? null : Repo.d(r.first['value']);
+  }
+
+  /// Every section with at least one case/death in [days] (for the map).
+  static Future<List<Cluster>> sectionCounts(int farmId, {int days = 30}) =>
+      clusters(farmId, days: days, minCases: 1, minCages: 1);
+
+  /// Health cases and deaths of the last [days] grouped by cage section.
+  static Future<List<Cluster>> clusters(int farmId, {int days = 7, int minCases = 3, int minCages = 2}) async {
+    final since = Repo.dayIso(DateTime.now().subtract(Duration(days: days)));
+    final rows = await Repo.i.raw(
+        "SELECT h.date AS d, COALESCE(cg.section, '-') AS s, COALESCE(cg.code, CAST(h.rabbit_id AS TEXT)) AS c, "
+        "CASE WHEN h.outcome = 'dead' THEN 1 ELSE 0 END AS dead "
+        'FROM health_cases h LEFT JOIN rabbits r ON r.id = h.rabbit_id '
+        'LEFT JOIN cages cg ON cg.id = COALESCE(h.cage_id, r.cage_id) WHERE h.farm_id = ? AND h.date >= ? '
+        'UNION ALL '
+        "SELECT r.exit_date AS d, COALESCE(cg.section, '-') AS s, COALESCE(cg.code, CAST(r.id AS TEXT)) AS c, 1 AS dead "
+        'FROM rabbits r LEFT JOIN cages cg ON cg.id = r.cage_id '
+        "WHERE r.farm_id = ? AND r.status = 'dead' AND r.exit_date >= ? "
+        'AND NOT EXISTS (SELECT 1 FROM health_cases h2 WHERE h2.rabbit_id = r.id AND h2.outcome = \'dead\')',
+        [farmId, since, farmId, since]);
+    final ev = <CaseEvent>[];
+    for (final r in rows) {
+      final d = DateTime.tryParse('${r['d']}');
+      if (d != null) ev.add(CaseEvent(d, '${r['s']}', '${r['c']}', death: r['dead'] == 1));
+    }
+    return detectClusters(ev, DateTime.now(), windowDays: days, minCases: minCases, minCages: minCages);
   }
 
   static Future<double?> latestEnv(int farmId, String param, {int hours = 6}) => _latest(farmId, param, hours: hours);
@@ -331,6 +376,10 @@ class AlertScanner {
       if (it == null) return false;
       final minQ = Repo.d(it['min_qty']);
       return minQ != null && (Repo.d(it['qty']) ?? 0) <= minQ;
+    }
+    if (key.startsWith('cluster:')) {
+      final sec = key.substring(8);
+      return (await clusters(farmId)).any((c) => c.section == sec);
     }
     if (key.startsWith('env:')) {
       final param = key.substring(4);

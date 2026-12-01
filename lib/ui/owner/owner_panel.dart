@@ -22,6 +22,7 @@ import '../specs.dart';
 import '../widgets/common.dart';
 import '../widgets/entity.dart';
 import '../vision/models_screen.dart';
+import 'compare_farms_screen.dart';
 
 class OwnerPanel extends StatelessWidget {
   const OwnerPanel({super.key});
@@ -52,9 +53,10 @@ class OwnerPanel extends StatelessWidget {
         SectionTitle(context.tr('الإدارة', 'Administration')),
         tile(Icons.people, 'المستخدمون والصلاحيات', 'Users & permissions', const UsersScreen()),
         tile(Icons.agriculture, 'المزارع', 'Farms', const FarmsScreen()),
+        tile(Icons.compare_arrows, 'مقارنة المزارع', 'Compare farms', const CompareFarmsScreen()),
         tile(Icons.toggle_on, 'تفعيل/تعطيل الوحدات', 'Enable/disable modules', const ModulesScreen()),
         tile(Icons.smart_toy, 'مزود الذكاء الاصطناعي ومفاتيح API', 'AI provider & API keys', const AiSettingsScreen()),
-        tile(Icons.backup, 'النسخ الاحتياطي والاستعادة والتصدير', 'Backup, restore & export', const BackupScreen()),
+        tile(Icons.backup, 'النسخ الاحتياطي والتشفير والقفل', 'Backup, encryption & lock', const BackupScreen()),
         SectionTitle(context.tr('السجلات', 'Logs')),
         tile(Icons.bug_report, 'سجل الأخطاء', 'Error log', const LogScreen(table: 'error_log')),
         tile(Icons.history, 'سجل التعديلات والحذف', 'Audit log (edits & deletes)', const LogScreen(table: 'audit_log')),
@@ -654,16 +656,109 @@ class _AiSettingsScreenState extends State<AiSettingsScreen> {
       );
 }
 
-class BackupScreen extends StatelessWidget {
+class BackupScreen extends StatefulWidget {
   const BackupScreen({super.key});
   @override
+  State<BackupScreen> createState() => _BackupScreenState();
+}
+
+class _BackupScreenState extends State<BackupScreen> {
+  bool auto = false;
+  String? autoLast;
+  int lockMin = 5;
+
+  @override
+  void initState() {
+    super.initState();
+    () async {
+      auto = await Repo.i.setting('backup.auto') == '1';
+      autoLast = await Repo.i.setting('backup.auto_last');
+      lockMin = int.tryParse(await Repo.i.setting('security.autolock_min') ?? '') ?? 5;
+      if (mounted) setState(() {});
+    }();
+  }
+
+  Future<String?> _newPassword() async {
+    final a = TextEditingController(), b = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(context.tr('كلمة مرور النسخة', 'Backup password')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: a, obscureText: true, decoration: InputDecoration(labelText: context.tr('كلمة المرور (8 أحرف على الأقل)', 'Password (min 8 chars)'))),
+          TextField(controller: b, obscureText: true, decoration: InputDecoration(labelText: context.tr('تأكيد', 'Confirm'))),
+          const SizedBox(height: 8),
+          Text(context.tr('لا يمكن استعادة النسخة دون كلمة المرور. احفظها في مكان آمن.', 'The backup cannot be restored without this password. Keep it safe.'),
+              style: const TextStyle(fontSize: 12, color: AppColors.danger)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('إلغاء', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(context.tr('موافق', 'OK'))),
+        ],
+      ),
+    );
+    if (ok != true) return null;
+    if (a.text.length < 8 || a.text != b.text) {
+      if (mounted) toast(context, context.tr('كلمتا المرور غير متطابقتين أو أقصر من 8', 'Passwords differ or are shorter than 8'), error: true);
+      return null;
+    }
+    return a.text;
+  }
+
+  Future<void> _restore() async {
+    final res = await FilePicker.platform.pickFiles(type: FileType.any);
+    final path = res?.files.single.path;
+    if (path == null || !mounted) return;
+    if (!await confirm(context, context.tr('سيتم حذف كل البيانات الحالية واستبدالها. متابعة؟', 'All current data will be replaced. Continue?'))) return;
+    String? pw;
+    if (await BackupService.isEncryptedFile(File(path))) {
+      if (!mounted) return;
+      pw = await promptText(context, context.tr('كلمة مرور النسخة', 'Backup password'));
+      if (pw == null) return;
+    }
+    if (!mounted) return;
+    showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+    try {
+      final n = await BackupService.restoreJson(File(path), password: pw);
+      if (!mounted) return;
+      Navigator.pop(context);
+      await context.read<AppState>().load();
+      if (!mounted) return;
+      toast(context, context.tr('تمت الاستعادة: $n سجل. سجّل الدخول مجدداً.', 'Restored $n rows. Please sign in again.'));
+      context.read<AppState>().logout();
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    } catch (e, s) {
+      await Repo.i.logError('restore', e, s);
+      if (mounted) {
+        Navigator.pop(context);
+        toast(context, '$e', error: true);
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(context.tr('النسخ الاحتياطي والاستعادة', 'Backup & restore'))),
+        appBar: AppBar(title: Text(context.tr('النسخ الاحتياطي والأمان', 'Backup & security'))),
         body: ListView(padding: const EdgeInsets.all(12), children: [
           ListTile(
+            leading: const Icon(Icons.lock),
+            title: Text(context.tr('تصدير نسخة مشفرة (موصى به)', 'Export encrypted backup (recommended)')),
+            subtitle: Text(context.tr('AES-256-GCM بكلمة مرور. آمن للإرسال عبر واتساب أو التخزين السحابي (Google Drive وغيره).',
+                'AES-256-GCM with a password. Safe to send by WhatsApp or keep in cloud storage (Google Drive, etc.).')),
+            onTap: () async {
+              final pw = await _newPassword();
+              if (pw == null || !mounted) return;
+              showDialog(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+              final f = await BackupService.exportEncrypted(pw);
+              if (!mounted) return;
+              Navigator.pop(context);
+              await Share.shareXFiles([XFile(f.path)]);
+            },
+          ),
+          ListTile(
             leading: const Icon(Icons.cloud_upload),
-            title: Text(context.tr('تصدير نسخة احتياطية كاملة (JSON)', 'Export full backup (JSON)')),
-            subtitle: Text(context.tr('تحتوي كل البيانات. احفظها في مكان آمن — الملف غير مشفر.', 'Contains all data. Keep it safe — the file is not encrypted.')),
+            title: Text(context.tr('تصدير نسخة غير مشفرة (JSON)', 'Export unencrypted backup (JSON)')),
+            subtitle: Text(context.tr('للاستخدام مع أدوات أخرى. احفظها في مكان آمن.', 'For use with other tools. Keep it safe.')),
             onTap: () async {
               final f = await BackupService.exportJson();
               await Share.shareXFiles([XFile(f.path)]);
@@ -679,27 +774,43 @@ class BackupScreen extends StatelessWidget {
           ),
           ListTile(
             leading: const Icon(Icons.restore, color: AppColors.warning),
-            title: Text(context.tr('استعادة من نسخة احتياطية', 'Restore from backup')),
+            title: Text(context.tr('استعادة من نسخة (مشفرة أو JSON)', 'Restore from backup (encrypted or JSON)')),
             subtitle: Text(context.tr('يستبدل كل البيانات الحالية', 'Replaces ALL current data')),
-            onTap: () async {
-              final res = await FilePicker.platform.pickFiles(type: FileType.any);
-              final path = res?.files.single.path;
-              if (path == null || !context.mounted) return;
-              if (!await confirm(context, context.tr('سيتم حذف كل البيانات الحالية واستبدالها. متابعة؟', 'All current data will be replaced. Continue?'))) return;
-              try {
-                final n = await BackupService.restoreJson(File(path));
-                if (context.mounted) {
-                  await context.read<AppState>().load();
-                  if (!context.mounted) return;
-                  toast(context, context.tr('تمت الاستعادة: $n سجل. سجّل الدخول مجدداً.', 'Restored $n rows. Please sign in again.'));
-                  context.read<AppState>().logout();
-                  Navigator.of(context).popUntil((r) => r.isFirst);
-                }
-              } catch (e, s) {
-                await Repo.i.logError('restore', e, s);
-                if (context.mounted) toast(context, '$e', error: true);
+            onTap: _restore,
+          ),
+          const Divider(),
+          SwitchListTile(
+            secondary: const Icon(Icons.event_repeat),
+            value: auto,
+            title: Text(context.tr('نسخ احتياطي تلقائي أسبوعي (مشفر)', 'Weekly automatic backup (encrypted)')),
+            subtitle: Text(context.tr(
+                    'يُحفظ آخر 4 نسخ في مجلد التطبيق على الهاتف (Android/data/…/files/backups) ويُرفع إلى خادم المزرعة إن وُجد. ',
+                    'Keeps the last 4 copies in the app folder (Android/data/…/files/backups) and uploads to the farm server if configured. ') +
+                (autoLast == null ? '' : '${context.tr('آخر نسخة', 'Last')}: ${autoLast!.split('.').first.replaceFirst('T', ' ')}')),
+            onChanged: (v) async {
+              if (v) {
+                final pw = await _newPassword();
+                if (pw == null) return;
+                await Security.saveSecret('backup.password', pw);
               }
+              await Repo.i.setSetting('backup.auto', v ? '1' : '0');
+              await BackupMonitorBridge.refresh();
+              setState(() => auto = v);
             },
+          ),
+          ListTile(
+            leading: const Icon(Icons.timer),
+            title: Text(context.tr('القفل التلقائي بعد عدم الاستخدام', 'Auto-lock after inactivity')),
+            subtitle: Text('$lockMin ${context.tr('دقيقة', 'min')} — ${context.tr('يطلب رمز PIN عند العودة للتطبيق', 'asks for the PIN when returning to the app')}'),
+            trailing: DropdownButton<int>(
+              value: lockMin,
+              items: [for (final m in const [1, 5, 15, 60, 0]) DropdownMenuItem(value: m, child: Text(m == 0 ? context.tr('معطل', 'Off') : '$m'))],
+              onChanged: (v) async {
+                if (v == null) return;
+                await Repo.i.setSetting('security.autolock_min', '$v');
+                setState(() => lockMin = v);
+              },
+            ),
           ),
           const Divider(),
           ListTile(
@@ -717,6 +828,11 @@ class BackupScreen extends StatelessWidget {
           ),
         ]),
       );
+}
+
+/// Keeps the background task registered when auto-backup changes.
+class BackupMonitorBridge {
+  static Future<void> refresh() => BackgroundMonitor.refresh();
 }
 
 class LogScreen extends StatelessWidget {

@@ -141,3 +141,23 @@ CREATE TABLE ai_models(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, task TEX
 
 CREATE TABLE equipment(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, name TEXT NOT NULL, watts REAL,
       hours_per_day REAL, qty INTEGER DEFAULT 1, night INTEGER DEFAULT 0, notes TEXT);
+
+CREATE TABLE prices(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, date TEXT NOT NULL,
+        kind TEXT NOT NULL, item TEXT NOT NULL, ref_id INTEGER, price REAL NOT NULL, unit TEXT, currency TEXT,
+        source TEXT, notes TEXT);
+
+CREATE INDEX idx_prices ON prices(farm_id, kind, item, date);
+
+CREATE TABLE customers(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, name TEXT NOT NULL,
+        phone TEXT, address TEXT, kind TEXT, notes TEXT);
+
+CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, date TEXT NOT NULL,
+        customer_id INTEGER, status TEXT DEFAULT 'delivered', delivery_date TEXT, head INTEGER DEFAULT 0,
+        kg REAL DEFAULT 0, price_per_kg REAL, total REAL NOT NULL, paid REAL DEFAULT 0, due_date TEXT,
+        currency TEXT, rabbit_ids TEXT, transaction_id INTEGER, invoice_no TEXT, notes TEXT);
+
+CREATE TABLE checklists(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, template TEXT NOT NULL,
+        date TEXT NOT NULL, subject TEXT, items_json TEXT, done_by TEXT, complete INTEGER DEFAULT 0, notes TEXT);
+
+CREATE TABLE sync_imports(id INTEGER PRIMARY KEY AUTOINCREMENT, package_id TEXT UNIQUE, device TEXT,
+        ts TEXT, rows INTEGER, skipped INTEGER, notes TEXT);

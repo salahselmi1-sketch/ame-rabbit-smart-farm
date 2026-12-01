@@ -9,6 +9,8 @@ Dynamic fragments (string interpolation) are skipped and reported.
 import re, sqlite3, sys
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
+import subprocess
+subprocess.run([sys.executable, str(Path(__file__).with_name('build_schema_db.py'))], check=True, stdout=subprocess.DEVNULL)
 con = sqlite3.connect(ROOT / 'database/ame_rabbit_smart_farm_schema.db')
 cols = {t: {r[1] for r in con.execute(f'PRAGMA table_info({t})')} for (t,) in con.execute("select name from sqlite_master where type='table'")}
 errors, skipped, checked = [], 0, 0

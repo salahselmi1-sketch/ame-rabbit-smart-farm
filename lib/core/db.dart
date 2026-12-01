@@ -12,7 +12,7 @@ import '../data/seed_rules.dart';
 class AppDb {
   AppDb._();
   static final AppDb instance = AppDb._();
-  static const int version = 1;
+  static const int version = 2;
   static const String fileName = 'ame_rabbit_smart_farm.db';
 
   Database? _db;
@@ -34,8 +34,20 @@ class AppDb {
         for (final s in schema) {
           batch.execute(s);
         }
+        for (var v = 2; v <= version; v++) {
+          for (final m in migrations[v] ?? const <String>[]) {
+            batch.execute(m);
+          }
+        }
         await batch.commit(noResult: true);
         await _seed(d);
+      },
+      onUpgrade: (d, oldV, newV) async {
+        for (var v = oldV + 1; v <= newV; v++) {
+          for (final m in migrations[v] ?? const <String>[]) {
+            await d.execute(m);
+          }
+        }
       },
     );
   }
@@ -54,7 +66,30 @@ class AppDb {
     'transactions', 'inventory_items', 'inventory_moves', 'contacts',
     'audio_clips', 'media', 'rules', 'reminders', 'layout_items', 'ai_models',
     'equipment',
+    // v2
+    'prices', 'customers', 'sales', 'checklists', 'sync_imports',
   ];
+
+  /// Schema changes after v1. New installs run them after [schema];
+  /// existing installs run only the missing ones (onUpgrade).
+  static const Map<int, List<String>> migrations = {
+    2: [
+      '''CREATE TABLE prices(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, date TEXT NOT NULL,
+        kind TEXT NOT NULL, item TEXT NOT NULL, ref_id INTEGER, price REAL NOT NULL, unit TEXT, currency TEXT,
+        source TEXT, notes TEXT)''',
+      'CREATE INDEX idx_prices ON prices(farm_id, kind, item, date)',
+      '''CREATE TABLE customers(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, name TEXT NOT NULL,
+        phone TEXT, address TEXT, kind TEXT, notes TEXT)''',
+      '''CREATE TABLE sales(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, date TEXT NOT NULL,
+        customer_id INTEGER, status TEXT DEFAULT 'delivered', delivery_date TEXT, head INTEGER DEFAULT 0,
+        kg REAL DEFAULT 0, price_per_kg REAL, total REAL NOT NULL, paid REAL DEFAULT 0, due_date TEXT,
+        currency TEXT, rabbit_ids TEXT, transaction_id INTEGER, invoice_no TEXT, notes TEXT)''',
+      '''CREATE TABLE checklists(id INTEGER PRIMARY KEY AUTOINCREMENT, farm_id INTEGER, template TEXT NOT NULL,
+        date TEXT NOT NULL, subject TEXT, items_json TEXT, done_by TEXT, complete INTEGER DEFAULT 0, notes TEXT)''',
+      '''CREATE TABLE sync_imports(id INTEGER PRIMARY KEY AUTOINCREMENT, package_id TEXT UNIQUE, device TEXT,
+        ts TEXT, rows INTEGER, skipped INTEGER, notes TEXT)''',
+    ],
+  };
 
   static const List<String> schema = [
     '''CREATE TABLE farms(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,

@@ -382,6 +382,32 @@ class Specs {
     ],
   );
 
+  static const customerKinds = {
+    'consumer': ['مستهلك', 'Consumer'],
+    'trader': ['تاجر', 'Trader'],
+    'restaurant': ['مطعم', 'Restaurant'],
+    'slaughterhouse': ['مسلخ', 'Slaughterhouse'],
+    'breeder': ['مربٍّ', 'Breeder'],
+  };
+
+  static final customers = EntitySpec(
+    table: 'customers',
+    titleAr: 'العملاء',
+    titleEn: 'Customers',
+    titleField: 'name',
+    farmScoped: true,
+    orderBy: 'name',
+    icon: Icons.storefront,
+    subtitle: (r, ar) => '${Labels.of(customerKinds, r['kind'] as String?, ar)} • ${r['phone'] ?? ''}',
+    fields: const [
+      FieldSpec('name', 'الاسم', 'Name', required: true),
+      FieldSpec('kind', 'النوع', 'Type', type: FType.choice, choices: customerKinds),
+      FieldSpec('phone', 'الهاتف', 'Phone'),
+      FieldSpec('address', 'العنوان', 'Address'),
+      FieldSpec('notes', 'ملاحظات', 'Notes', type: FType.multiline),
+    ],
+  );
+
   static final aiModels = EntitySpec(
     table: 'ai_models',
     titleAr: 'نماذج الذكاء الاصطناعي',

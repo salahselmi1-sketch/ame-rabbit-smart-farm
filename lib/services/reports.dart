@@ -42,6 +42,8 @@ class ReportData {
 /// Exports reports to PDF (Arabic RTL with bundled DejaVu Sans), Excel, CSV
 /// and JSON. Files are written to the app documents folder.
 class ReportService {
+  static Future<pw.Font> font(bool bold) => _font(bold);
+
   static Future<pw.Font> _font(bool bold) async =>
       pw.Font.ttf(await rootBundle.load(bold ? 'assets/fonts/DejaVuSans-Bold.ttf' : 'assets/fonts/DejaVuSans.ttf'));
 

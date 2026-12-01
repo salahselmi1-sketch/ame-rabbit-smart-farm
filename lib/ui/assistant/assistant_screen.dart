@@ -7,6 +7,7 @@ import '../../core/i18n.dart';
 import '../../core/repo.dart';
 import '../../core/theme.dart';
 import '../../engines/inference.dart';
+import '../../services/voice.dart';
 import '../../services/ai_provider.dart';
 import '../../services/facts.dart';
 import '../../services/incidents.dart';
@@ -134,6 +135,52 @@ class _AssistantScreenState extends State<AssistantScreen> {
   bool busy = false;
   bool online = false;
   bool onlineAvailable = false;
+  bool speakReplies = false;
+  bool listening = false;
+
+  Future<void> _mic() async {
+    final ar = context.isAr;
+    if (listening) {
+      await Voice.i.stopListening();
+      setState(() => listening = false);
+      return;
+    }
+    if (await Repo.i.setting('voice.consent') != '1') {
+      if (!mounted) return;
+      final ok = await confirm(
+          context,
+          context.tr('يستخدم الإدخال الصوتي خدمة التعرف على الكلام في هاتفك (قد تعالجها Google عبر الإنترنت). لا يسجل التطبيق الصوت. متابعة؟',
+              "Voice input uses your phone's speech service (may be processed online by Google). The app does not record audio. Continue?"));
+      if (!ok) return;
+      await Repo.i.setSetting('voice.consent', '1');
+    }
+    try {
+      setState(() => listening = true);
+      await Voice.i.listen(
+          ar: ar,
+          onText: (t, fin) {
+            if (!mounted) return;
+            setState(() => ctl.text = t);
+            if (fin) {
+              setState(() {
+                listening = false;
+                speakReplies = true;
+              });
+              _send();
+            }
+          });
+    } catch (e) {
+      if (mounted) {
+        setState(() => listening = false);
+        toast(context, context.tr('التعرف على الكلام غير متوفر في هذا الهاتف', 'Speech recognition not available on this phone'), error: true);
+      }
+    }
+  }
+
+  void _reply(String text, {bool isOnline = false}) {
+    setState(() => msgs.add(_Msg(false, text, online: isOnline)));
+    if (speakReplies) Voice.i.speak(text, ar: context.isAr);
+  }
 
   @override
   void initState() {
@@ -185,13 +232,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
             'table_name': 'assistant',
             'after_json': q,
           }, audit: false);
-          setState(() => msgs.add(_Msg(false, reply, online: true)));
+          _reply(reply, isOnline: true);
           return;
         }
       }
       if (!mounted) return;
       final a = await LocalAssistant.answer(context, q);
-      setState(() => msgs.add(_Msg(false, a)));
+      _reply(a);
     } catch (e, s) {
       await Repo.i.logError('assistant', e, s);
       if (mounted) setState(() => msgs.add(_Msg(false, '${context.tr('خطأ', 'Error')}: $e')));
@@ -204,6 +251,13 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(context.tr('المساعد الذكي', 'AI assistant')), actions: [
+        IconButton(
+            tooltip: context.tr('قراءة الردود بصوت', 'Read replies aloud'),
+            icon: Icon(speakReplies ? Icons.volume_up : Icons.volume_off),
+            onPressed: () {
+              if (speakReplies) Voice.i.stopSpeaking();
+              setState(() => speakReplies = !speakReplies);
+            }),
         if (onlineAvailable)
           Row(children: [
             Text(context.tr('عبر الإنترنت', 'Online'), style: const TextStyle(color: Colors.white)),
@@ -253,6 +307,10 @@ class _AssistantScreenState extends State<AssistantScreen> {
                       maxLines: 4,
                       decoration: InputDecoration(hintText: context.tr('اسأل عن مزرعتك…', 'Ask about your farm…')),
                       onSubmitted: (_) => _send())),
+              IconButton(
+                  tooltip: context.tr('تحدث', 'Speak'),
+                  onPressed: busy ? null : _mic,
+                  icon: Icon(listening ? Icons.mic : Icons.mic_none, color: listening ? AppColors.danger : null)),
               IconButton(onPressed: busy ? null : _send, icon: const Icon(Icons.send)),
             ]),
           ),

@@ -4,8 +4,8 @@
 1. أنشئ مستودعاً على GitHub وارفع محتوى المشروع كما هو (المجلد `android/` يُولَّد آلياً).
 2. يبدأ سير العمل `.github/workflows/build.yml` تلقائياً عند كل `push`، أو يدوياً من تبويب **Actions → Build, test & package → Run workflow**.
 3. الخطوات: تثبيت Flutter 3.24.5 وJava 17 ← توليد مشروع أندرويد وضبطه (`tool/prepare_android.py`) ← `flutter analyze` ← `flutter test` ← اختبارات Python ← بناء APK ثم AAB.
-4. نزّل الملف المضغوط **ame-rabbit-smart-farm-build** من صفحة التشغيل؛ يحتوي `AME-Rabbit-Smart-Farm-v1.2.0.apk` و`.aab` وتقارير التحليل والاختبارات.
-5. لإصدار رسمي: أنشئ وسماً `v1.2.0` فيُنشأ Release يحتوي الملفات.
+4. نزّل الملف المضغوط **ame-rabbit-smart-farm-build** من صفحة التشغيل؛ يحتوي `AME-Rabbit-Smart-Farm-v2.0.0.apk` و`.aab` وتقارير التحليل والاختبارات.
+5. لإصدار رسمي: أنشئ وسماً `v2.0.0` فيُنشأ Release يحتوي الملفات.
 
 ### التوقيع للنشر في Google Play (اختياري)
 بدون أسرار التوقيع يُوقَّع APK بمفتاح التصحيح (صالح للتثبيت والتجربة فقط).
@@ -53,3 +53,18 @@ uvicorn backend.app:app --host 0.0.0.0 --port 8080
 
 ## حساس ESP32
 افتح `firmware/esp32_mqtt_sensor/esp32_mqtt_sensor.ino` في Arduino IDE، فعّل الحساسات المتوفرة بالمفاتيح `USE_*`، أدخل Wi‑Fi وعنوان وسيط MQTT (مثل Mosquitto على شبكة المزرعة)، ثم في التطبيق: البيئة ← الحساسات ← أدخل العنوان والموضوع `ame/farm/sensors`.
+
+## iOS (تجريبي)
+يبني سير العمل نسخة iOS غير موقّعة على macOS (`ios` job) للتأكد من سلامة الكود. للتثبيت على iPhone تحتاج حساب Apple Developer وتوقيعاً:
+```bash
+flutter create --platforms=ios --org com.ame --project-name ame_rabbit_smart_farm .
+python3 tool/prepare_ios.py
+flutter build ipa   # بعد ضبط التوقيع في Xcode
+```
+
+## خادم المزرعة (المزامنة، النسخ، لوحة الويب)
+```bash
+export AME_API_TOKEN=change-me AME_DATA_DIR=/srv/ame
+uvicorn backend.app:app --host 0.0.0.0 --port 8080
+# لوحة الويب: http://<server>:8080/dashboard?token=change-me
+```

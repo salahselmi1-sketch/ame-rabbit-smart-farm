@@ -10,6 +10,9 @@ import 'core/i18n.dart';
 import 'core/repo.dart';
 import 'core/theme.dart';
 import 'services/incidents.dart';
+import 'ui/sync/sync_screen.dart';
+import 'ui/business/business_screen.dart';
+import 'ui/worker/worker_home.dart';
 import 'ui/tasks/tasks_screen.dart';
 import 'ui/assistant/assistant_screen.dart';
 import 'ui/audio/audio_screen.dart';
@@ -65,10 +68,34 @@ class Gate extends StatefulWidget {
 
 class _GateState extends State<Gate> {
   bool? hasOwner;
+  late final AppLifecycleListener _life;
+  DateTime? _hiddenAt;
+
   @override
   void initState() {
     super.initState();
     context.read<AppState>().hasOwner().then((v) => setState(() => hasOwner = v));
+    _life = AppLifecycleListener(onHide: () => _hiddenAt = DateTime.now(), onShow: _checkLock);
+  }
+
+  /// Auto-lock: asks for the PIN again after the app was in the background
+  /// longer than the owner's setting (default 5 min, 0 = off).
+  Future<void> _checkLock() async {
+    final h = _hiddenAt;
+    _hiddenAt = null;
+    if (h == null) return;
+    final m = int.tryParse(await Repo.i.setting('security.autolock_min') ?? '') ?? 5;
+    if (m <= 0 || DateTime.now().difference(h).inMinutes < m || !mounted) return;
+    final st = context.read<AppState>();
+    if (!st.loggedIn) return;
+    st.logout();
+    Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
   }
 
   @override
@@ -77,6 +104,9 @@ class _GateState extends State<Gate> {
     if (hasOwner == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
     if (!hasOwner!) return SetupScreen(onDone: () => setState(() => hasOwner = true));
     if (!st.loggedIn) return const LoginScreen();
+    if (st.role == 'worker') {
+      return WorkerHome(onFullUi: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const HomeScreen())));
+    }
     return const HomeScreen();
   }
 }
@@ -334,6 +364,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   List<(String, IconData, Widget Function())> _modules() => [
         ('tasks', Icons.checklist, () => const TasksScreen()),
+        ('quick', Icons.touch_app, () => const WorkerHome()),
         ('herd', Icons.pets, () => const HerdScreen()),
         ('breeds', Icons.category, () => EntityListScreen(spec: Specs.breeds)),
         ('breeding', Icons.favorite, () => const BreedingScreen()),
@@ -348,9 +379,11 @@ class _HomeScreenState extends State<HomeScreen> {
         ('design', Icons.architecture, () => const DesignScreen()),
         ('production', Icons.show_chart, () => const ProductionScreen()),
         ('finance', Icons.account_balance_wallet, () => const FinanceScreen()),
+        ('business', Icons.storefront, () => const BusinessScreen()),
         ('inventory', Icons.inventory_2, () => const InventoryScreen()),
         ('waste', Icons.recycling, () => const WasteScreen()),
         ('contacts', Icons.contact_phone, () => const ContactsScreen()),
+        ('sync', Icons.sync, () => const SyncScreen()),
         ('assistant', Icons.smart_toy, () => const AssistantScreen()),
         ('reports', Icons.picture_as_pdf, () => const ReportsScreen()),
       ];

@@ -3,8 +3,10 @@ import 'package:workmanager/workmanager.dart';
 
 import '../core/db.dart';
 import '../core/repo.dart';
+import 'backup.dart';
 import 'incidents.dart';
 import 'notifications.dart';
+import 'web_summary.dart';
 
 /// Periodic background monitoring with Android WorkManager.
 ///
@@ -25,15 +27,30 @@ void bgDispatcher() {
     WidgetsFlutterBinding.ensureInitialized();
     try {
       await AppDb.instance.open();
-      if (await Repo.i.setting(bgSettingKey) != '1') return true;
+      final monitoring = await Repo.i.setting(bgSettingKey) == '1';
+      final autoBackup = await Repo.i.setting('backup.auto') == '1';
+      final web = await Repo.i.setting('web.publish') == '1';
+      if (!monitoring && !autoBackup && !web) return true;
       await Notifier.i.init(requestPermission: false);
       final ar = (await Repo.i.setting('language') ?? 'ar') != 'en';
       Repo.i.currentUser = 'background';
       var raised = 0;
-      for (final f in await Repo.i.query('farms')) {
-        raised += await AlertScanner.scan(f['id'] as int, ar: ar);
+      if (monitoring) {
+        for (final f in await Repo.i.query('farms')) {
+          raised += await AlertScanner.scan(f['id'] as int, ar: ar);
+        }
       }
       await Repo.i.setSetting('bg.last_run', '${DateTime.now().toIso8601String()} • $raised');
+      try {
+        if (await WebSummary.enabled()) await WebSummary.publish();
+      } catch (e, st) {
+        await Repo.i.logError('background.web', e, st);
+      }
+      try {
+        await BackupService.autoBackupIfDue();
+      } catch (e, st) {
+        await Repo.i.logError('background.backup', e, st);
+      }
     } catch (e, st) {
       await Repo.i.logError('background.scan', e, st);
     }
@@ -49,7 +66,7 @@ class BackgroundMonitor {
     try {
       await Workmanager().initialize(bgDispatcher, isInDebugMode: false);
       _initialized = true;
-      if (await Repo.i.setting(bgSettingKey) == '1') await _register();
+      await refresh();
     } catch (e, st) {
       await Repo.i.logError('background.init', e, st);
     }
@@ -69,7 +86,15 @@ class BackgroundMonitor {
 
   static Future<void> setEnabled(bool on) async {
     await Repo.i.setSetting(bgSettingKey, on ? '1' : '0');
+    await refresh();
+  }
+
+  /// Registers the periodic task if monitoring or auto-backup is on.
+  static Future<void> refresh() async {
     if (!_initialized) return;
+    final on = await Repo.i.setting(bgSettingKey) == '1' ||
+        await Repo.i.setting('backup.auto') == '1' ||
+        await Repo.i.setting('web.publish') == '1';
     if (on) {
       await _register();
     } else {

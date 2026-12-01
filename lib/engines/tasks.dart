@@ -40,3 +40,15 @@ DateTime nextOccurrence(DateTime due, DateTime completedOn, int everyDays) {
   final base = _day(completedOn).isAfter(_day(due)) ? _day(completedOn) : _day(due);
   return DateTime(base.year, base.month, base.day + everyDays);
 }
+
+/// Parses the app's QR payloads: "AME-RSF:rabbit:<id>:<tag>" or
+/// "AME-RSF:cage:<id>:<code>". Returns null for anything else.
+({String kind, int id, String label})? parseFarmQr(String? raw) {
+  if (raw == null) return null;
+  final parts = raw.trim().split(':');
+  if (parts.length < 3 || parts[0] != 'AME-RSF') return null;
+  if (parts[1] != 'rabbit' && parts[1] != 'cage') return null;
+  final id = int.tryParse(parts[2]);
+  if (id == null || id <= 0) return null;
+  return (kind: parts[1], id: id, label: parts.length > 3 ? parts.sublist(3).join(':') : '');
+}

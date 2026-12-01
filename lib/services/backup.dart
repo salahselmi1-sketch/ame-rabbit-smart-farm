@@ -1,11 +1,15 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/crypto_box.dart';
 import '../core/db.dart';
 import '../core/repo.dart';
+import '../core/security.dart';
+import 'sync_service.dart';
 
 /// Full JSON backup/restore of every table + raw DB copy.
 class BackupService {
@@ -49,8 +53,69 @@ class BackupService {
 
   /// Replaces ALL data with the backup content inside one transaction.
   /// Throws FormatException if the file is not a valid backup.
-  static Future<int> restoreJson(File f) async =>
-      restoreMap(jsonDecode(await f.readAsString()), label: p.basename(f.path));
+  static Future<int> restoreJson(File f, {String? password}) async {
+    final bytes = await f.readAsBytes();
+    final plain = CryptoBox.isEncrypted(bytes)
+        ? (password == null ? throw StateError('password_required') : CryptoBox.decrypt(bytes, password))
+        : bytes;
+    return restoreMap(jsonDecode(utf8.decode(plain)), label: p.basename(f.path));
+  }
+
+  static Future<bool> isEncryptedFile(File f) async {
+    final raf = await f.open();
+    try {
+      return CryptoBox.isEncrypted(await raf.read(16));
+    } finally {
+      await raf.close();
+    }
+  }
+
+  /// Password-encrypted backup (.amebak, AES-256-GCM).
+  static Future<File> exportEncrypted(String password, {Directory? dir}) async {
+    final data = CryptoBox.encrypt(utf8.encode(jsonEncode(await snapshot())), password);
+    final d = dir ?? await getApplicationDocumentsDirectory();
+    await d.create(recursive: true);
+    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').split('.').first;
+    final f = File(p.join(d.path, 'ame_backup_$stamp.amebak'));
+    await f.writeAsBytes(data);
+    return f;
+  }
+
+  /// Weekly automatic encrypted backup (called by the background monitor).
+  /// Keeps the newest [keep] files in the app's external files folder
+  /// (Android/data/<app>/files/backups) and, if a farm server is configured,
+  /// uploads a copy. Returns the file written, or null when not due/disabled.
+  static Future<File?> autoBackupIfDue({int keep = 4, int everyDays = 7}) async {
+    if (await Repo.i.setting('backup.auto') != '1') return null;
+    final last = DateTime.tryParse(await Repo.i.setting('backup.auto_last') ?? '');
+    if (last != null && DateTime.now().difference(last).inDays < everyDays) return null;
+    final pw = await Security.readSecret('backup.password');
+    if (pw == null || pw.isEmpty) return null;
+    final base = await getExternalStorageDirectory() ?? await getApplicationDocumentsDirectory();
+    final dir = Directory(p.join(base.path, 'backups'));
+    final f = await exportEncrypted(pw, dir: dir);
+    final files = dir.listSync().whereType<File>().where((e) => e.path.endsWith('.amebak')).toList()
+      ..sort((a, b) => b.path.compareTo(a.path));
+    for (final old in files.skip(keep)) {
+      await old.delete();
+    }
+    await Repo.i.setSetting('backup.auto_last', DateTime.now().toIso8601String());
+    final server = await Repo.i.setting('sync.server');
+    final tok = await Security.readSecret('sync.token');
+    if (server != null && server.isNotEmpty && tok != null && tok.isNotEmpty) {
+      try {
+        final r = await http
+            .post(Uri.parse('$server/backup/upload'),
+                headers: {'authorization': 'Bearer $tok', 'content-type': 'application/octet-stream', 'x-file-name': p.basename(f.path)},
+                body: await f.readAsBytes())
+            .timeout(const Duration(seconds: 60));
+        if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+      } catch (e, st) {
+        await Repo.i.logError('backup.upload', e, st);
+      }
+    }
+    return f;
+  }
 
   /// Replaces ALL data with [data] inside one transaction.
   /// Throws FormatException if it is not a valid backup.
@@ -80,6 +145,7 @@ class BackupService {
         'after_json': '$rows rows from $label',
       });
     });
+    await SyncService.resetAfterRestore();
     return rows;
   }
 

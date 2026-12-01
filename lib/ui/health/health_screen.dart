@@ -6,15 +6,19 @@ import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../../core/app_state.dart';
 import '../../core/i18n.dart';
 import '../../core/repo.dart';
 import '../../core/theme.dart';
 import '../../engines/inference.dart';
+import '../../services/vet_report.dart';
 import '../../services/facts.dart';
 import '../../services/incidents.dart';
 import '../herd/herd_screen.dart';
+import 'biosecurity_screen.dart';
+import 'outbreak_screen.dart';
 import '../specs.dart';
 import '../widgets/common.dart';
 import '../widgets/entity.dart';
@@ -63,6 +67,8 @@ class _HealthScreenState extends State<HealthScreen> {
                 icon: const Icon(Icons.menu_book),
                 label: Text(context.tr('الموسوعة البيطرية', 'Encyclopedia'))),
             OutlinedButton.icon(onPressed: () => _go(const NecropsyScreen()), icon: const Icon(Icons.biotech), label: Text(context.tr('التشخيص بالتشريح', 'Necropsy'))),
+            OutlinedButton.icon(onPressed: () => _go(const OutbreakScreen()), icon: const Icon(Icons.map), label: Text(context.tr('خريطة الحالات', 'Cases map'))),
+            OutlinedButton.icon(onPressed: () => _go(const BiosecurityScreen()), icon: const Icon(Icons.shield), label: Text(context.tr('السلامة الحيوية', 'Biosecurity'))),
           ]),
         ),
         SectionTitle(context.tr('الحالات المسجلة', 'Recorded cases')),
@@ -75,14 +81,24 @@ class _HealthScreenState extends State<HealthScreen> {
               subtitle: Text('${context.tr('اشتباه', 'Suspected')}: ${c['suspected'] ?? '-'}\n'
                   '${context.tr('التشخيص', 'Diagnosis')}: ${c['diagnosis'] ?? context.tr('غير مؤكد', 'not confirmed')}${c['confirmed_by_vet'] == 1 ? ' ✓ ${context.tr('بيطري', 'vet')}' : ''}'),
               isThreeLine: true,
-              trailing: st.canEdit
-                  ? IconButton(
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                    tooltip: context.tr('إرسال للطبيب البيطري', 'Send to veterinarian'),
+                    icon: const Icon(Icons.forward_to_inbox),
+                    onPressed: () async {
+                      final f = await VetReport.build(c['id'] as int, ar: context.isAr, farmName: st.farmName);
+                      await Share.shareXFiles([XFile(f.path)],
+                          text: context.tr('ملف حالة من مزرعة ${st.farmName} — أرجو التشخيص والعلاج', 'Case file from ${st.farmName} — please advise'));
+                    }),
+                if (st.canEdit)
+                  IconButton(
+                      tooltip: context.tr('تسجيل تشخيص البيطري', "Record vet's diagnosis"),
                       icon: const Icon(Icons.edit_note),
                       onPressed: () async {
                         await showDialog(context: context, builder: (_) => _ConfirmDiagnosisDialog(row: c));
                         _load();
-                      })
-                  : null,
+                      }),
+              ]),
             ),
           ),
       ]),

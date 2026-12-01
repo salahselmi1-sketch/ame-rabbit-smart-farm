@@ -29,6 +29,10 @@
 | workmanager | ^0.5.2 | المراقبة في الخلفية | MIT |
 | tflite_flutter | ^0.11.0 | تشغيل نماذج TensorFlow Lite محلياً | Apache-2.0 |
 | archive | ^3.6.1 | تصدير قاعدة البيانات التدريبية | MIT |
+| mobile_scanner | ^5.2.3 | مسح رموز QR | BSD-3-Clause (يستخدم Google ML Kit) |
+| encrypt | ^5.0.3 | تشفير النسخ AES-GCM | BSD-3-Clause |
+| speech_to_text | ^6.6.2 | الإدخال الصوتي | BSD-3-Clause |
+| flutter_tts | ^4.0.2 | قراءة الردود بصوت | MIT |
 | flutter_blue_plus | >=1.32.12 <1.35.0 | حساسات Bluetooth LE | BSD-3-Clause (مقيد عمداً قبل 1.35 التي غيّرت ترخيصها) |
 | flutter_lints, flutter_test, sqflite_common_ffi (تطوير) | | الاختبارات | BSD |
 

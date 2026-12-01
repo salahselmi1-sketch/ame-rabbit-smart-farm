@@ -55,3 +55,32 @@ def test_api_endpoints(monkeypatch):
     r = c.post("/feed/optimize", headers={"authorization": "Bearer t"},
                json={"ingredients": FIX["ingredients"], "bounds": FIX["bounds"], "batch_kg": 1000})
     assert r.status_code == 200 and r.json()["valid"] is True
+
+
+def test_dashboard_render_escapes_and_shows_kpis():
+    pytest.importorskip("fastapi")
+    from backend.app import render_dashboard
+    html_out = render_dashboard({"generated_at": "2026-12-01T10:00:00", "farms": [
+        {"name": "<b>Farm</b>", "rabbits": 120, "temp_c": 24.5, "currency": "ILS",
+         "alerts": [{"title": "High NH3", "severity": "high"}]}], "tasks_due": [{"due": "2026-12-01", "title": "Palpate D-1"}]})
+    assert "&lt;b&gt;Farm&lt;/b&gt;" in html_out and "<b>Farm</b>" not in html_out
+    assert "120" in html_out and "24.5" in html_out and "Palpate D-1" in html_out
+
+
+def test_sync_relay_and_backup(monkeypatch, tmp_path):
+    pytest.importorskip("fastapi")
+    from fastapi.testclient import TestClient
+    from backend.app import app
+    monkeypatch.setenv("AME_API_TOKEN", "t")
+    monkeypatch.setenv("AME_DATA_DIR", str(tmp_path))
+    c = TestClient(app)
+    h = {"authorization": "Bearer t"}
+    pkg = {"format": "ame-field-sync-1", "package_id": "dev1-1", "entries": [{"op": "task_done"}]}
+    assert c.post("/sync/packages", json=pkg, headers=h).json()["stored"] is True
+    assert c.post("/sync/packages", json=pkg, headers=h).json()["duplicate"] is True
+    r = c.get("/sync/packages", headers=h).json()
+    assert len(r["packages"]) == 1
+    assert c.get("/sync/packages", params={"since": r["until"]}, headers=h).json()["packages"] == []
+    assert c.post("/backup/upload", content=b"plain", headers=h).status_code == 400
+    assert c.post("/backup/upload", content=b"AMEENC1xyz", headers=h).json()["stored"] is True
+    assert c.get("/dashboard").status_code == 401

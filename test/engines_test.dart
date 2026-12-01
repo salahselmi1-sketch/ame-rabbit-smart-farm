@@ -21,6 +21,8 @@ import 'package:ame_rabbit_smart_farm/engines/simplex.dart';
 import 'package:ame_rabbit_smart_farm/engines/stats.dart';
 import 'package:ame_rabbit_smart_farm/engines/tasks.dart';
 import 'package:ame_rabbit_smart_farm/engines/frames.dart';
+import 'package:ame_rabbit_smart_farm/engines/business.dart';
+import 'package:ame_rabbit_smart_farm/core/crypto_box.dart';
 import 'package:ame_rabbit_smart_farm/services/vision_ai.dart';
 import 'package:image/image.dart' as img;
 import 'package:ame_rabbit_smart_farm/services/sensor_ingest.dart';
@@ -519,6 +521,102 @@ void main() {
       expect(eng.undetermined({...facts, 'diarrhea': false}), isEmpty);
       expect(eng.evaluate({...facts, 'diarrhea': true}), hasLength(1));
       expect(eng.undetermined(facts), hasLength(1)); // diarrhoea unknown → ask for it
+    });
+  });
+
+  group('v2.0: business, outbreak, QR, encryption', () {
+    test('price trend over 30 days', () {
+      final t = priceTrend([
+        PricePoint(DateTime(2026, 10, 1), 10),
+        PricePoint(DateTime(2026, 10, 25), 12),
+        PricePoint(DateTime(2026, 11, 20), 11),
+      ])!;
+      expect(t.latest, 11);
+      expect(t.changePct, closeTo(10, 1e-9)); // vs 10 on 1 Oct (last point ≥30 d before 20 Nov)
+      expect([t.min, t.max], [10, 12]);
+      expect(priceTrend([]), isNull);
+      expect(marginPerKg(12, 9.5), closeTo(2.5, 1e-12));
+    });
+    test('production plan works backwards from delivery', () {
+      final r = planProduction(PlanInput(
+        targetKg: 240,
+        deliveryDate: DateTime(2026, 6, 30),
+        marketWeightKg: 2.4,
+        bornAlivePerLitter: 8,
+        preWeaningSurvival: 0.85,
+        fatteningSurvival: 0.92,
+        kindlingRate: 0.75,
+      ))!;
+      // 100 head; 8*0.85*0.92 = 6.256 per litter -> 16 litters -> 22 matings
+      expect(r.rabbitsToSell, 100);
+      expect(r.litters, 16);
+      expect(r.matings, 22);
+      expect(r.weaningDate, DateTime(2026, 5, 19));
+      expect(r.kindlingDate, DateTime(2026, 4, 14));
+      expect(r.matingDate, DateTime(2026, 3, 14));
+      expect(planProduction(PlanInput(targetKg: 1, deliveryDate: DateTime(2026), marketWeightKg: 2, bornAlivePerLitter: 0,
+          preWeaningSurvival: 1, fatteningSurvival: 1, kindlingRate: 1)), isNull);
+    });
+    test('sales balance and invoice numbers', () {
+      final b = saleBalance([
+        {'total': 100.0, 'paid': 60.0, 'status': 'delivered'},
+        {'total': 50.0, 'paid': 50.0, 'status': 'delivered'},
+        {'total': 999.0, 'paid': 0.0, 'status': 'cancelled'},
+      ]);
+      expect([b.total, b.paid, b.due], [150, 110, 40]);
+      expect(b.settled, isFalse);
+      expect(invoiceNumber(2026, 7), 'AME-2026-0007');
+    });
+    test('outbreak clusters need several cages and recent dates', () {
+      final now = DateTime(2026, 12, 1);
+      final ev = [
+        CaseEvent(DateTime(2026, 11, 29), 'A', 'A1'),
+        CaseEvent(DateTime(2026, 11, 30), 'A', 'A2', death: true),
+        CaseEvent(DateTime(2026, 12, 1), 'A', 'A2'),
+        CaseEvent(DateTime(2026, 11, 30), 'B', 'B1'),
+        CaseEvent(DateTime(2026, 11, 30), 'B', 'B1'),
+        CaseEvent(DateTime(2026, 11, 30), 'B', 'B1'), // one cage only
+        CaseEvent(DateTime(2026, 10, 1), 'C', 'C1'),
+        CaseEvent(DateTime(2026, 10, 1), 'C', 'C2'),
+        CaseEvent(DateTime(2026, 10, 2), 'C', 'C3'), // too old
+      ];
+      final c = detectClusters(ev, now);
+      expect(c.map((x) => x.section), ['A']);
+      expect([c.first.cases, c.first.deaths, c.first.cages], [3, 1, 2]);
+    });
+    test('farm ranking respects lower-is-better KPIs', () {
+      final r = rankFarms([
+        const FarmKpi('x', {'mortality30': 2.0, 'bornAlive': 7.0}),
+        const FarmKpi('y', {'mortality30': 5.0, 'bornAlive': 8.0}),
+        const FarmKpi('z', {'mortality30': null, 'bornAlive': 6.0}),
+      ], {'mortality30'});
+      expect(r['mortality30'], {'x': 1, 'y': 2});
+      expect(r['bornAlive'], {'y': 1, 'x': 2, 'z': 3});
+    });
+    test('QR payloads', () {
+      final q = parseFarmQr('AME-RSF:rabbit:12:D-7')!;
+      expect([q.kind, q.id, q.label], ['rabbit', 12, 'D-7']);
+      expect(parseFarmQr('AME-RSF:cage:3:A:1')!.label, 'A:1');
+      expect(parseFarmQr('https://example.com'), isNull);
+      expect(parseFarmQr('AME-RSF:rabbit:x:1'), isNull);
+      expect(parseFarmQr(null), isNull);
+    });
+    test('PBKDF2-HMAC-SHA256 matches RFC/Python vectors', () {
+      String hex(List<int> b) => b.map((e) => e.toRadixString(16).padLeft(2, '0')).join();
+      expect(hex(CryptoBox.pbkdf2(utf8.encode('password'), utf8.encode('salt'), 2, 32)),
+          'ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43');
+      expect(hex(CryptoBox.pbkdf2(utf8.encode('password'), utf8.encode('salt'), 4096, 40)),
+          'c5e478d59288c841aa530db6845c4c8d962893a001ce4e11a4963873aa98134af7ad98c1b458ce3f');
+    });
+    test('AES-GCM backup encryption round trip and tamper detection', () {
+      final plain = utf8.encode('{"format":"x","tables":{}}');
+      final enc = CryptoBox.encrypt(plain, 'correct horse', iters: 1000);
+      expect(CryptoBox.isEncrypted(enc), isTrue);
+      expect(CryptoBox.isEncrypted(plain), isFalse);
+      expect(utf8.decode(CryptoBox.decrypt(enc, 'correct horse', iters: 1000)), utf8.decode(plain));
+      expect(() => CryptoBox.decrypt(enc, 'wrong', iters: 1000), throwsArgumentError);
+      final bad = Uint8List.fromList(enc)..[enc.length - 1] ^= 1;
+      expect(() => CryptoBox.decrypt(bad, 'correct horse', iters: 1000), throwsArgumentError);
     });
   });
 }

@@ -102,8 +102,8 @@ jobs:
         if: always()
         run: |
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/AME-Rabbit-Smart-Farm-v1.2.0.apk 2>/dev/null || true
-          cp build/app/outputs/bundle/release/app-release.aab dist/AME-Rabbit-Smart-Farm-v1.2.0.aab 2>/dev/null || true
+          cp build/app/outputs/flutter-apk/app-release.apk dist/AME-Rabbit-Smart-Farm-v2.0.0.apk 2>/dev/null || true
+          cp build/app/outputs/bundle/release/app-release.aab dist/AME-Rabbit-Smart-Farm-v2.0.0.aab 2>/dev/null || true
           cp analyze-report.txt dart-test-report.txt python-test-report.txt dist/ 2>/dev/null || true
           {
             echo "analyze:      ${{ steps.analyze.outcome }}"
@@ -129,3 +129,31 @@ jobs:
           files: |
             dist/*.apk
             dist/*.aab
+
+  ios:
+    # Experimental: proves the code compiles for iOS. Installing on iPhones
+    # needs an Apple Developer account and code signing.
+    runs-on: macos-14
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: true
+      - name: Generate & configure iOS project
+        run: |
+          flutter create --platforms=ios --org com.ame --project-name ame_rabbit_smart_farm .
+          rm -f test/widget_test.dart
+          python3 tool/prepare_ios.py
+      - run: flutter pub get
+      - name: Build (no code signing)
+        run: flutter build ios --release --no-codesign
+      - name: Package unsigned app
+        run: cd build/ios/iphoneos && zip -qr ../../../AME-Rabbit-Smart-Farm-unsigned-ios.zip Runner.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ame-rabbit-smart-farm-ios-unsigned
+          path: AME-Rabbit-Smart-Farm-unsigned-ios.zip

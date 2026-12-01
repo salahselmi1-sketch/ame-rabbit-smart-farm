@@ -73,6 +73,7 @@ class Labels {
 class Modules {
   static const all = <String, List<String>>{
     'tasks': ['مهام اليوم', "Today's tasks"],
+    'quick': ['الوضع السريع للعامل', 'Quick worker mode'],
     'herd': ['إدارة القطيع', 'Herd management'],
     'breeds': ['السلالات', 'Breeds'],
     'breeding': ['التزاوج والتكاثر', 'Mating & reproduction'],
@@ -87,9 +88,11 @@ class Modules {
     'design': ['تصميم المزرعة', 'Farm design'],
     'production': ['الإنتاج والتسمين', 'Production & fattening'],
     'finance': ['الإدارة المالية', 'Finance'],
+    'business': ['السوق والمبيعات والتخطيط', 'Market, sales & planning'],
     'inventory': ['المخزون والمشتريات', 'Inventory & purchasing'],
     'waste': ['المخلفات والسماد', 'Waste & manure'],
     'contacts': ['دليل الاتصال', 'Contacts'],
+    'sync': ['المزامنة بين الأجهزة', 'Device sync'],
     'assistant': ['المساعد الذكي', 'Smart assistant'],
     'reports': ['التقارير', 'Reports'],
   };
