@@ -187,7 +187,23 @@ def copy_icons():
             shutil.copyfile(f, dst)
 
 
+PROGUARD = '''# AME-RSF: rules for release shrinking (R8).
+# TensorFlow Lite references the optional GPU delegate, which is not bundled.
+-dontwarn org.tensorflow.lite.gpu.GpuDelegateFactory$Options
+-keep class org.tensorflow.lite.** { *; }
+'''
+
+
+def write_proguard():
+    # The Flutter Gradle plugin adds app/proguard-rules.pro to release builds.
+    p = AND / 'app/proguard-rules.pro'
+    s = p.read_text() if p.exists() else ''
+    if 'AME-RSF' not in s:
+        p.write_text(s + PROGUARD)
+
+
 if __name__ == '__main__':
+    write_proguard()
     patch_manifest()
     patch_app_gradle()
     patch_settings_and_wrapper()
