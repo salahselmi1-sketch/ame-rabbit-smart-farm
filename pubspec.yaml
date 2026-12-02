@@ -50,6 +50,11 @@ dev_dependencies:
   flutter_lints: ^4.0.0
   sqflite_common_ffi: ^2.3.3
 
+# record_android 1.4+ reads the `flutter` Gradle extension that only newer
+# Flutter versions provide; 1.3.3 builds with Flutter 3.24.
+dependency_overrides:
+  record_android: 1.3.3
+
 flutter:
   uses-material-design: true
   assets:
