@@ -84,7 +84,12 @@ jobs:
           fi
 
       - name: Build APK (release)
-        run: flutter build apk --release
+        run: |
+          flutter build apk --release || {
+            echo "::group::Manifest merger report"
+            find build android -name 'manifest-merger-*report*.txt' -exec grep -iE -B2 -A4 'error|conflict|cannot be' {} + || true
+            echo "::endgroup::"
+            exit 1; }
         env:
           AME_KEYSTORE_PASSWORD: ${{ secrets.AME_KEYSTORE_PASSWORD }}
           AME_KEY_ALIAS: ${{ secrets.AME_KEY_ALIAS }}
