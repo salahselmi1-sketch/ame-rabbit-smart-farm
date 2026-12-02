@@ -41,7 +41,7 @@ python3 tools/verification/dart_static_check.py lib
 ```
 
 ## لماذا لا يوجد مجلد android/ في المصدر؟
-يُولَّد من قالب Flutter المطابق للإصدار المثبت ثم يُضبط بسكربت واحد قابل للمراجعة (`tool/prepare_android.py`): الأذونات، مستقبلات الإشعارات، minSdk 23، compileSdk 35، desugaring، التوقيع، الأيقونة، وإصدارات AGP 8.3.2 / Kotlin 1.9.24 / Gradle 8.7. هذا يتجنب تعارض ملفات Gradle مع إصدارات Flutter المختلفة.
+يُولَّد من قالب Flutter المطابق للإصدار المثبت ثم يُضبط بسكربت واحد قابل للمراجعة (`tool/prepare_android.py`): الأذونات، مستقبلات الإشعارات، minSdk 24، compileSdk 35، desugaring، التوقيع، الأيقونة، وإصدارات AGP 8.3.2 / Kotlin 1.9.24 / Gradle 8.7. هذا يتجنب تعارض ملفات Gradle مع إصدارات Flutter المختلفة.
 
 ## الخادم الاختياري
 ```bash

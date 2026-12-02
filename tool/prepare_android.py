@@ -10,7 +10,7 @@ What it does
     internet for optional MQTT/AI), local-notification receivers (reschedule
     after reboot), <queries> for tel:/mailto:/https: links, backups disabled
     (secure-storage keys cannot be restored on another device).
-  * app/build.gradle(.kts): applicationId, minSdk 23, compileSdk 35, core library
+  * app/build.gradle(.kts): applicationId, minSdk 24, compileSdk 35, core library
     desugaring (needed by flutter_local_notifications), optional release
     signing from environment variables (AME_KEYSTORE, AME_KEYSTORE_PASSWORD,
     AME_KEY_ALIAS, AME_KEY_PASSWORD); without them release builds use the
@@ -106,7 +106,7 @@ def patch_app_gradle():
     s = p.read_text()
     is_kts = p.suffix == '.kts'
     s = re.sub(r'applicationId\s*=?\s*"[^"]*"', f'applicationId = "{APP_ID}"', s)
-    s = re.sub(r'minSdk\s*=?\s*(flutter\.minSdkVersion|\d+)', 'minSdk = 23', s)
+    s = re.sub(r'minSdk\s*=?\s*(flutter\.minSdkVersion|\d+)', 'minSdk = 24', s)
     s = re.sub(r'compileSdk\s*=?\s*(flutter\.compileSdkVersion|\d+)', 'compileSdk = 35', s)
     if 'coreLibraryDesugaringEnabled' not in s:
         flag = 'isCoreLibraryDesugaringEnabled = true' if is_kts else 'coreLibraryDesugaringEnabled true'
