@@ -103,10 +103,20 @@ jobs:
           AME_KEY_ALIAS: ${{ secrets.AME_KEY_ALIAS }}
           AME_KEY_PASSWORD: ${{ secrets.AME_KEY_PASSWORD }}
 
+      - name: Build smaller per-processor APKs
+        continue-on-error: true
+        run: flutter build apk --release --split-per-abi
+        env:
+          AME_KEYSTORE_PASSWORD: ${{ secrets.AME_KEYSTORE_PASSWORD }}
+          AME_KEY_ALIAS: ${{ secrets.AME_KEY_ALIAS }}
+          AME_KEY_PASSWORD: ${{ secrets.AME_KEY_PASSWORD }}
+
       - name: Collect outputs
         if: always()
         run: |
           mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/AME-Rabbit-Smart-Farm-v2.0.0-arm64.apk 2>/dev/null || true
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk dist/AME-Rabbit-Smart-Farm-v2.0.0-arm32.apk 2>/dev/null || true
           cp build/app/outputs/flutter-apk/app-release.apk dist/AME-Rabbit-Smart-Farm-v2.0.0.apk 2>/dev/null || true
           cp build/app/outputs/bundle/release/app-release.aab dist/AME-Rabbit-Smart-Farm-v2.0.0.aab 2>/dev/null || true
           cp analyze-report.txt dart-test-report.txt python-test-report.txt dist/ 2>/dev/null || true
@@ -131,6 +141,13 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          name: AME Rabbit Smart Farm ${{ github.ref_name }}
+          body: |
+            - **AME-Rabbit-Smart-Farm-v2.0.0-arm64.apk**: لمعظم الهواتف الحديثة (الأصغر حجماً) — ابدأ به.
+            - **AME-Rabbit-Smart-Farm-v2.0.0-arm32.apk**: للهواتف القديمة إذا لم يعمل الأول.
+            - **AME-Rabbit-Smart-Farm-v2.0.0.apk**: نسخة شاملة لكل الهواتف (حجم أكبر).
+            - **.aab**: لرفعه إلى Google Play.
+            يتطلب أندرويد 7.0 أو أحدث.
           files: |
             dist/*.apk
             dist/*.aab
