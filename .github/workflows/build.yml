@@ -137,11 +137,21 @@ jobs:
         if: steps.analyze.outcome == 'failure' || steps.dart_tests.outcome == 'failure' || steps.py_tests.outcome == 'failure'
         run: exit 1
 
-      - name: Publish release (tags only)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Release version from pubspec
+        id: ver
+        run: |
+          v=$(grep -E '^version:' pubspec.yaml | cut -d' ' -f2 | cut -d'+' -f1)
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+
+      # Publishes/updates the GitHub Release for the pubspec version after a
+      # successful build on main (or on a pushed v* tag).
+      - name: Publish release
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          name: AME Rabbit Smart Farm ${{ github.ref_name }}
+          tag_name: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || steps.ver.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: AME Rabbit Smart Farm ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || steps.ver.outputs.tag }}
           body: |
             - **AME-Rabbit-Smart-Farm-v2.0.0-arm64.apk**: لمعظم الهواتف الحديثة (الأصغر حجماً) — ابدأ به.
             - **AME-Rabbit-Smart-Farm-v2.0.0-arm32.apk**: للهواتف القديمة إذا لم يعمل الأول.
