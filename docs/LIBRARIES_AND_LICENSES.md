@@ -18,7 +18,7 @@
 | image_picker | ^1.1.2 | الصور | Apache-2.0 / BSD-3-Clause |
 | image | ^4.2.0 | معالجة الصور | MIT |
 | camera | ^0.11.0+2 | المراقبة المباشرة | BSD-3-Clause |
-| record | ^5.1.2 | الميكروفون | MIT |
+| record | 5.2.0 | الميكروفون | MIT |
 | flutter_local_notifications | ^17.2.3 | إشعارات دون إنترنت | BSD-3-Clause |
 | timezone | ^0.9.4 | جدولة الإشعارات | BSD-2-Clause |
 | pdf | ^3.11.1 | تقارير PDF | Apache-2.0 |
