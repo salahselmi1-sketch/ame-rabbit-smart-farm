@@ -55,7 +55,7 @@ uvicorn backend.app:app --host 0.0.0.0 --port 8080
 افتح `firmware/esp32_mqtt_sensor/esp32_mqtt_sensor.ino` في Arduino IDE، فعّل الحساسات المتوفرة بالمفاتيح `USE_*`، أدخل Wi‑Fi وعنوان وسيط MQTT (مثل Mosquitto على شبكة المزرعة)، ثم في التطبيق: البيئة ← الحساسات ← أدخل العنوان والموضوع `ame/farm/sensors`.
 
 ## iOS (تجريبي)
-يبني سير العمل نسخة iOS غير موقّعة على macOS (`ios` job) للتأكد من سلامة الكود. للتثبيت على iPhone تحتاج حساب Apple Developer وتوقيعاً:
+يبني سير عمل منفصل يدوي («iOS build» في Actions) نسخة iOS غير موقّعة على macOS للتأكد من سلامة الكود. للتثبيت على iPhone تحتاج حساب Apple Developer وتوقيعاً:
 ```bash
 flutter create --platforms=ios --org com.ame --project-name ame_rabbit_smart_farm .
 python3 tool/prepare_ios.py
